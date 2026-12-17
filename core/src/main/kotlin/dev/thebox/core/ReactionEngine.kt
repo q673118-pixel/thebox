@@ -28,10 +28,15 @@ class ReactionEngine(
                 iceId -> if (state.temperatures[i] > 0f) state.materialIds[i] = waterId
                 fireId -> {
                     state.ages[i]++
+                    // A painted flame is a real heat source in the simulation, not a cold orange cell.
+                    state.temperatures[i] = max(state.temperatures[i], 800f)
                     heatNeighbours(state, x, y)
-                    if (hasAdjacent(state, x, y, waterId)) {
-                        state.materialIds[i] = steamId
-                        state.temperatures[i] = max(state.temperatures[i], 100f)
+                    val waterIndex = adjacentIndex(state, x, y, waterId)
+                    if (waterIndex >= 0) {
+                        state.materialIds[waterIndex] = steamId
+                        state.temperatures[waterIndex] = max(state.temperatures[waterIndex], 100f)
+                        state.ages[waterIndex] = 0
+                        state.materialIds[i] = smokeId
                         state.ages[i] = 0
                     } else if (state.ages[i] >= fireLifetimeTicks) {
                         state.materialIds[i] = smokeId
@@ -46,7 +51,7 @@ class ReactionEngine(
                     if (material.flammable &&
                         (state.temperatures[i] >= material.ignitionTemperature || hasAdjacent(state, x, y, fireId))) {
                         state.materialIds[i] = fireId
-                        state.temperatures[i] = max(state.temperatures[i], material.ignitionTemperature + 180f)
+                        state.temperatures[i] = max(state.temperatures[i], 800f)
                         state.ages[i] = 0
                     }
                 }
@@ -90,24 +95,34 @@ class ReactionEngine(
         }
     }
 
-    private fun hasAdjacent(s: MaterialState, x: Int, y: Int, id: Int): Boolean {
+    private fun hasAdjacent(s: MaterialState, x: Int, y: Int, id: Int): Boolean =
+        adjacentIndex(s, x, y, id) >= 0
+
+    private fun adjacentIndex(s: MaterialState, x: Int, y: Int, id: Int): Int {
         val w = s.width
-        if (x > 0 && s.materialIds[y * w + x - 1] == id) return true
-        if (x + 1 < w && s.materialIds[y * w + x + 1] == id) return true
-        if (y > 0 && s.materialIds[(y - 1) * w + x] == id) return true
-        if (y + 1 < s.height && s.materialIds[(y + 1) * w + x] == id) return true
-        return false
+        if (x > 0 && s.materialIds[y * w + x - 1] == id) return y * w + x - 1
+        if (x + 1 < w && s.materialIds[y * w + x + 1] == id) return y * w + x + 1
+        if (y > 0 && s.materialIds[(y - 1) * w + x] == id) return (y - 1) * w + x
+        if (y + 1 < s.height && s.materialIds[(y + 1) * w + x] == id) return (y + 1) * w + x
+        return -1
     }
 
     private fun heatNeighbours(s: MaterialState, x: Int, y: Int) {
         val w = s.width
-        if (x > 0) heat(s, y * w + x - 1)
-        if (x + 1 < w) heat(s, y * w + x + 1)
-        if (y > 0) heat(s, (y - 1) * w + x)
-        if (y + 1 < s.height) heat(s, (y + 1) * w + x)
+        val source = s.temperatures[y * w + x]
+        if (x > 0) transferFireHeat(s, y * w + x - 1, source)
+        if (x + 1 < w) transferFireHeat(s, y * w + x + 1, source)
+        if (y > 0) transferFireHeat(s, (y - 1) * w + x, source)
+        if (y + 1 < s.height) transferFireHeat(s, (y + 1) * w + x, source)
     }
 
-    private fun heat(s: MaterialState, i: Int) {
-        if (s.materialIds[i] != 0) s.temperatures[i] = max(s.temperatures[i], 20f) + 8f
+    private fun transferFireHeat(s: MaterialState, index: Int, sourceTemperature: Float) {
+        val id = s.materialIds[index]
+        if (id == 0) return
+        val heatCapacity = (registry[id]?.heatCapacity ?: 1f).coerceAtLeast(0.1f)
+        val difference = sourceTemperature - s.temperatures[index]
+        // Heat transfer is gradual and slower for materials with larger heat capacity.
+        val rise = (difference * 0.025f / heatCapacity).coerceIn(0f, 24f)
+        s.temperatures[index] += rise
     }
 }
