@@ -23,7 +23,7 @@ object MaterialCatalog {
             0xFFF4E6C4,0xFF8C9D52,0xFFB77B4C,0xFF333039,0xFF9E8DCC,0xFF9B8792
         )
         powders.forEachIndexed { i, n ->
-            val flammable = n in setOf("Опилки", "Семена", "Древесный уголь")
+            val flammable = n in setOf("Опилки", "Семена", "Древесный уголь", "Уголь", "Сера")
             add(m(7 + i, n, MaterialPhase.POWDER, 0.7f + (i % 6) * 0.35f, powderColors[i],
                 conductivity = 0.04f + (i % 4) * 0.02f, ignition = if (flammable) 280f else Float.POSITIVE_INFINITY, flammable = flammable))
         }
@@ -48,8 +48,16 @@ object MaterialCatalog {
                 "Масло", "Краска", "Слизь" -> 0.48f
                 else -> 0.22f + (i % 3) * 0.08f
             }
+            val burns = n in setOf("Масло", "Мягкий воск", "Смола")
+            val ignition = when (n) {
+                "Масло" -> 260f
+                "Мягкий воск" -> 210f
+                "Смола" -> 280f
+                else -> Float.POSITIVE_INFINITY
+            }
             add(m(31 + i, n, MaterialPhase.LIQUID, 0.65f + (i % 8) * 0.3f, liquidColors[i],
-                heat = if (n == "Морозный эликсир") 2.0f else 2.5f, conductivity = 0.12f + (i % 5) * 0.08f, viscosity = viscosity))
+                heat = if (n == "Морозный эликсир") 2.0f else 2.5f, conductivity = 0.12f + (i % 5) * 0.08f,
+                viscosity = viscosity, ignition = ignition, flammable = burns))
         }
 
         // 35 solids; ids 1 and 5 retain stable meaning
@@ -71,7 +79,7 @@ object MaterialCatalog {
             0xFF527D55,0xFFE7E0D1,0xFFB86F4F
         )
         solids.forEachIndexed { i, n ->
-            val flammable = n in setOf("Картон", "Бумага", "Ткань", "Кора", "Листья", "Мох")
+            val flammable = n in setOf("Картон", "Бумага", "Ткань", "Кора", "Листья", "Мох", "Резина", "Пластик")
             add(m(55 + i, n, MaterialPhase.SOLID, 0.6f + (i % 9) * 0.45f, solidColors[i],
                 conductivity = 0.05f + (i % 5) * 0.12f, ignition = if (flammable) 240f else Float.POSITIVE_INFINITY, flammable = flammable))
         }
