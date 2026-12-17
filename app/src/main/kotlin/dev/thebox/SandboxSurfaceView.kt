@@ -26,7 +26,6 @@ class SandboxSurfaceView(
 ) : View(context) {
     private val bitmap = Bitmap.createBitmap(state.width, state.height, Bitmap.Config.ARGB_8888)
     private val pixels = IntArray(state.size)
-    private val lastIds = IntArray(state.size) { Int.MIN_VALUE }
     private val paint = Paint().apply { isFilterBitmap = false; isDither = false }
     private val colorById = IntArray((registry.all().maxOfOrNull { it.id } ?: 0) + 1).also { colors ->
         registry.all().forEach { if (it.id in colors.indices) colors[it.id] = it.color }
@@ -68,26 +67,14 @@ class SandboxSurfaceView(
             val currentRevision = stateRevision.get()
             if (bitmapRevision != currentRevision) {
                 val ids = state.materialIds
-                for (y in 0 until state.height) {
-                    val row = y * state.width
-                    var runStart = -1
-                    for (x in 0 until state.width) {
-                        val i = row + x
-                        val id = ids[i]
-                        if (id != lastIds[i]) {
-                            lastIds[i] = id
-                            pixels[i] = if (id == 0) 0xFF8B7775.toInt()
-                                else if (id in colorById.indices && colorById[id] != 0) colorById[id] else 0xFFFFFFFF.toInt()
-                            if (runStart < 0) runStart = x
-                        } else if (runStart >= 0) {
-                            bitmap.setPixels(pixels, row + runStart, state.width, runStart, y, x - runStart, 1)
-                            runStart = -1
-                        }
-                    }
-                    if (runStart >= 0) {
-                        bitmap.setPixels(pixels, row + runStart, state.width, runStart, y, state.width - runStart, 1)
-                    }
+                for (i in ids.indices) {
+                    val id = ids[i]
+                    pixels[i] = if (id == 0) 0xFF8B7775.toInt()
+                        else if (id in colorById.indices && colorById[id] != 0) colorById[id]
+                        else 0xFFFFFFFF.toInt()
                 }
+                // One bulk upload avoids hundreds of small JNI setPixels calls per frame.
+                bitmap.setPixels(pixels, 0, state.width, 0, 0, state.width, state.height)
                 bitmapRevision = currentRevision
             }
         }
