@@ -41,8 +41,11 @@ class ReactionEngine(
                         change(state, i, steamId)
                     } else if (state.temperatures[i] <= 0f && registry[iceId] != null) {
                         change(state, i, iceId)
+                    } else {
+                        reactAt(state, i)
                     }
                 }
+                10, 11, 14 -> reactAt(state, i)
                 steamId -> if (state.temperatures[i] < 92f) change(state, i, waterId)
                 iceId -> if (state.temperatures[i] > 0f) change(state, i, waterId)
                 fireId -> processFire(state, i)
@@ -217,6 +220,18 @@ class ReactionEngine(
                 change(s, i, waterId); change(s, n, waterId)
                 s.temperatures[i] = max(s.temperatures[i], 45f)
                 s.temperatures[n] = max(s.temperatures[n], 45f)
+                return
+            }
+            if ((id == waterId && other == 10) || (id == 10 && other == waterId)) {
+                change(s, i, 39); change(s, n, 39)
+                return
+            }
+            if ((id == waterId && other == 11) || (id == 11 && other == waterId)) {
+                change(s, i, 44); change(s, n, 44)
+                return
+            }
+            if ((id == waterId && other == 14) || (id == 14 && other == waterId)) {
+                change(s, i, 53); change(s, n, 53)
                 return
             }
             if ((id == 32 && other == waterId) || (id == waterId && other == 32)) {
