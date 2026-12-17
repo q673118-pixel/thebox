@@ -18,14 +18,30 @@ class ThermalEngine(private val registry: MaterialRegistry, private val ambient:
         delta.fill(0f)
         val ids = state.materialIds
         val temperatures = state.temperatures
-        for (y in 0 until state.height) for (x in 0 until state.width) {
-            val i = y * state.width + x
+        val w = state.width
+        val h = state.height
+
+        for (y in 0 until h) for (x in 0 until w) {
+            val i = y * w + x
             val id = ids[i]
             if (id <= 0 || id >= conductivity.size) continue
-            if (x + 1 < state.width) transfer(i, i + 1, ids, temperatures)
-            if (y + 1 < state.height) transfer(i, i + state.width, ids, temperatures)
-            delta[i] += ((ambient - temperatures[i]) * 0.001f / capacity[id]).coerceIn(-0.5f, 0.5f)
+
+            if (x + 1 < w) transfer(i, i + 1, ids, temperatures)
+            if (y + 1 < h) transfer(i, i + w, ids, temperatures)
+
+            // Ambient exchange happens at exposed surfaces, not uniformly through
+            // the entire volume. Empty neighboring cells expose a material face.
+            var exposedFaces = 0
+            if (x == 0 || ids[i - 1] == 0) exposedFaces++
+            if (x == w - 1 || ids[i + 1] == 0) exposedFaces++
+            if (y == 0 || ids[i - w] == 0) exposedFaces++
+            if (y == h - 1 || ids[i + w] == 0) exposedFaces++
+            if (exposedFaces > 0 && conductivity[id] > 0f) {
+                val coolingRate = conductivity[id] * exposedFaces * 0.0008f / capacity[id]
+                delta[i] += ((ambient - temperatures[i]) * coolingRate).coerceIn(-0.45f, 0.45f)
+            }
         }
+
         for (i in delta.indices) if (ids[i] != 0) {
             temperatures[i] = (temperatures[i] + delta[i]).coerceAtLeast(-273.15f)
         }
@@ -34,15 +50,15 @@ class ThermalEngine(private val registry: MaterialRegistry, private val ambient:
     private fun transfer(i: Int, j: Int, ids: IntArray, temperatures: FloatArray) {
         val a = ids[i]
         val b = ids[j]
-        if (b <= 0 || b >= conductivity.size) return
+        if (a <= 0 || b <= 0 || a >= conductivity.size || b >= conductivity.size) return
         val ka = conductivity[a]
         val kb = conductivity[b]
         if (ka <= 0f || kb <= 0f) return
-        // Harmonic conductivity limits transfer across a poorly conducting interface.
+
+        // Harmonic mean models the weaker side of a material boundary.
         val interfaceConductivity = 2f * ka * kb / (ka + kb)
-        val energy = ((temperatures[j] - temperatures[i]) * interfaceConductivity * 0.04f)
-            .coerceIn(-2f, 2f)
-        // Apply the same exchanged energy to both cells, scaled by each heat capacity.
+        val energy = ((temperatures[j] - temperatures[i]) * interfaceConductivity * 0.035f)
+            .coerceIn(-1.5f, 1.5f)
         delta[i] += energy / capacity[a]
         delta[j] -= energy / capacity[b]
     }
