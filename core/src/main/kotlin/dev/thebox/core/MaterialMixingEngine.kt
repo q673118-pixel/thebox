@@ -1,6 +1,9 @@
 package dev.thebox.core
 
 class MaterialMixingEngine(private val registry: MaterialRegistry) {
+    private val liquid = BooleanArray((registry.all().maxOfOrNull { it.id } ?: 0) + 1).also { flags ->
+        registry.all().forEach { flags[it.id] = it.phase == MaterialPhase.LIQUID }
+    }
     // Pairwise miscibility rules. A result replaces both touching liquid cells.
     private val products = mapOf(
         pair(3, 37) to 37, // water + juice -> diluted juice
@@ -13,8 +16,8 @@ class MaterialMixingEngine(private val registry: MaterialRegistry) {
     fun step(state: MaterialState) {
         for (y in 0 until state.height) for (x in 0 until state.width) {
             val i = state.index(x, y)
-            val a = registry[state.materialIds[i]] ?: continue
-            if (a.phase != MaterialPhase.LIQUID) continue
+            val id = state.materialIds[i]
+            if (id !in liquid.indices || !liquid[id]) continue
             if (x + 1 < state.width) mixPair(state, i, i + 1)
             if (y + 1 < state.height) mixPair(state, i, i + state.width)
         }

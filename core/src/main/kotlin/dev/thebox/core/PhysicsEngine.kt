@@ -6,8 +6,9 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
     private val definitions = registry.all()
     private val phase = IntArray((definitions.maxOfOrNull { it.id } ?: 0) + 1)
     private val density = FloatArray(phase.size)
+    private val viscosity = FloatArray(phase.size)
     init {
-        definitions.forEach { phase[it.id] = it.phase.ordinal; density[it.id] = it.density }
+        definitions.forEach { phase[it.id] = it.phase.ordinal; density[it.id] = it.density; viscosity[it.id] = it.viscosity }
     }
 
     fun step(state: MaterialState) {
@@ -62,8 +63,7 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
         val from = y * s.width + x
         moveFalling(s, x, y, id)
         if (s.materialIds[from] != id) return
-        val material = registry[id] ?: return
-        if (random.nextFloat() < material.viscosity * 0.8f) return
+        if (random.nextFloat() < viscosity[id] * 0.8f) return
         val direction = if (random.nextBoolean()) -1 else 1
         if (x + direction in 0 until s.width && canDisplace(s.materialIds[from + direction], id)) {
             s.swap(from, from + direction); return

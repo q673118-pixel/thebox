@@ -47,9 +47,9 @@ class ReactionEngine(
                     if (state.materialIds[i] == 129 || state.materialIds[i] == 32) {
                         reactAt(state, x, y)
                     }
-                    val material = registry[state.materialIds[i]] ?: continue
-                    if (material.flammable &&
-                        (state.temperatures[i] >= material.ignitionTemperature || hasAdjacent(state, x, y, fireId))) {
+                    val materialId = state.materialIds[i]
+                    if (materialId in flammable.indices && flammable[materialId] &&
+                        (state.temperatures[i] >= ignition[materialId] || hasAdjacent(state, x, y, fireId))) {
                         state.materialIds[i] = fireId
                         state.temperatures[i] = max(state.temperatures[i], 800f)
                         state.ages[i] = 0
@@ -119,10 +119,10 @@ class ReactionEngine(
     private fun transferFireHeat(s: MaterialState, index: Int, sourceTemperature: Float) {
         val id = s.materialIds[index]
         if (id == 0) return
-        val heatCapacity = (registry[id]?.heatCapacity ?: 1f).coerceAtLeast(0.1f)
+        val capacity = heatCapacity.getOrElse(id) { 1f }.coerceAtLeast(0.1f)
         val difference = sourceTemperature - s.temperatures[index]
         // Heat transfer is gradual and slower for materials with larger heat capacity.
-        val rise = (difference * 0.025f / heatCapacity).coerceIn(0f, 24f)
+        val rise = (difference * 0.025f / capacity).coerceIn(0f, 24f)
         s.temperatures[index] += rise
     }
 }
