@@ -78,7 +78,7 @@ class ReactionEngine(
                 }
                 46 -> if (state.temperatures[i] < 48f) change(state, i, 158)
                 165 -> { // Molten metal solidifies as it cools.
-                    if (state.temperatures[i] < 700f) change(state, 59)
+                    if (state.temperatures[i] < 700f) change(state, i, 59)
                 }
                 else -> {
                     if (id == 129 || id == 32) reactAt(state, i)
