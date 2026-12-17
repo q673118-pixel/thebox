@@ -23,6 +23,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import dev.thebox.core.MaterialRegistry
 import dev.thebox.core.MaterialPhase
+import dev.thebox.core.MaterialMixingEngine
 import dev.thebox.core.MaterialState
 import dev.thebox.core.PhysicsEngine
 import dev.thebox.core.ReactionEngine
@@ -41,6 +42,7 @@ fun SandboxScreen() {
     val physics = remember { PhysicsEngine(registry) }
     val thermal = remember { ThermalEngine(registry) }
     val reactions = remember { ReactionEngine(registry) }
+    val mixing = remember { MaterialMixingEngine(registry) }
     val bitmap = remember { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }
     val pixels = remember { IntArray(width * height) }
     var selected by remember { mutableIntStateOf(2) }
@@ -66,6 +68,7 @@ fun SandboxScreen() {
                     synchronized(lock) {
                         repeat(speed.toInt().coerceAtLeast(1)) {
                             physics.step(state)
+                            mixing.step(state)
                             thermal.step(state)
                             reactions.step(state)
                         }
@@ -92,7 +95,7 @@ fun SandboxScreen() {
             ControlButton(if (playing) "Ⅱ" else "▶", Modifier.weight(1f)) { playing = !playing }
             ControlButton("Шаг", Modifier.weight(1f)) {
                 synchronized(lock) {
-                    physics.step(state); thermal.step(state); reactions.step(state)
+                    physics.step(state); mixing.step(state); thermal.step(state); reactions.step(state)
                 }
                 frame++
             }
