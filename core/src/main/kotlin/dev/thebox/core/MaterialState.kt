@@ -16,11 +16,16 @@ class MaterialState(val width: Int, val height: Int, maxCells: Int = 200_000) {
         require(x in 0 until width && y in 0 until height)
         return y * width + x
     }
+    fun materialAt(x: Int, y: Int): Int = materialIds[index(x, y)]
     fun set(x: Int, y: Int, materialId: Int, temperature: Float = 20f) {
         require(materialId >= 0 && temperature.isFinite())
         val i = index(x, y)
         materialIds[i] = materialId
         temperatures[i] = temperature
+    }
+    fun clear() {
+        materialIds.fill(0)
+        temperatures.fill(20f)
     }
     fun swap(a: Int, b: Int) {
         require(a in 0 until size && b in 0 until size)
