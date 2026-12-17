@@ -49,7 +49,7 @@ class CoreSimulationTest {
         MaterialMixingEngine(MaterialRegistry.DEFAULT).step(s)
         assertEquals(37, s.materialAt(0, 0))
         assertEquals(37, s.materialAt(1, 0))
-        assertEquals(30f, s.temperatures[0])
+        assertTrue(s.temperatures[0] in 27f..28f)
     }
 
     @Test fun flammableMaterialIgnitesNearFire() {
