@@ -109,6 +109,13 @@ class CoreSimulationTest {
         assertTrue((0 until 3).any { y -> (0 until 5).any { x -> s.materialAt(x, y) == 4 } })
     }
 
+    @Test fun denseCarbonDioxideSettles() {
+        val s = MaterialState(3, 4)
+        s.set(1, 1, 135)
+        PhysicsEngine(MaterialRegistry.DEFAULT, Random(3)).step(s)
+        assertEquals(135, s.materialAt(1, 2))
+    }
+
     @Test fun clearResetsCellsAndTemperature() {
         val s = MaterialState(2, 2); s.set(1, 1, 2, 80f); s.clear()
         assertEquals(0, s.materialAt(1, 1))

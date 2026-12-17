@@ -27,6 +27,8 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
                 }
             }
         }
+        // Gases lighter than air rise; denser gases settle. Opposite scan directions
+        // prevent a particle from travelling multiple cells during one simulation tick.
         for (y in 1 until h) {
             val leftFirst = random.nextBoolean()
             for (n in 0 until w) {
@@ -34,15 +36,35 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
                 val i = y * w + x
                 val id = state.materialIds[i]
                 if (id <= 0 || id >= phase.size || phase[id] != MaterialPhase.GAS.ordinal) continue
-                val nx = (x + if (random.nextBoolean()) 1 else -1).coerceIn(0, w - 1)
-                val target = (y - 1) * w + nx
-                if (state.materialIds[target] == 0) state.swap(i, target)
-                else {
-                    val straight = (y - 1) * w + x
-                    if (state.materialIds[straight] == 0) state.swap(i, straight)
-                }
+                if (density[id] <= 0.0012f) moveGas(state, x, y, -1)
             }
         }
+        for (y in h - 2 downTo 0) {
+            val leftFirst = random.nextBoolean()
+            for (n in 0 until w) {
+                val x = if (leftFirst) n else w - 1 - n
+                val i = y * w + x
+                val id = state.materialIds[i]
+                if (id <= 0 || id >= phase.size || phase[id] != MaterialPhase.GAS.ordinal) continue
+                if (density[id] > 0.0012f) moveGas(state, x, y, 1)
+            }
+        }
+    }
+
+    private fun moveGas(s: MaterialState, x: Int, y: Int, verticalDirection: Int) {
+        val from = y * s.width + x
+        val targetY = y + verticalDirection
+        if (targetY !in 0 until s.height) return
+        val diagonal = x + if (random.nextBoolean()) -1 else 1
+        if (diagonal in 0 until s.width) {
+            val target = targetY * s.width + diagonal
+            if (s.materialIds[target] == 0) {
+                s.swap(from, target)
+                return
+            }
+        }
+        val straight = targetY * s.width + x
+        if (s.materialIds[straight] == 0) s.swap(from, straight)
     }
 
     private fun moveFalling(s: MaterialState, x: Int, y: Int, id: Int) {
