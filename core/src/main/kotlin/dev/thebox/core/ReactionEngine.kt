@@ -49,6 +49,7 @@ class ReactionEngine(
                 32 -> {
                     state.temperatures[i] = max(state.temperatures[i], 1100f)
                     heatFuelAroundLava(state, i)
+                    reactAt(state, i)
                 }
                 smokeId, 170 -> {
                     state.ages[i]++
