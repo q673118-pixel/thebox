@@ -61,11 +61,44 @@ class ReactionEngine(
                 158 -> if (state.temperatures[i] > 62f) change(state, i, 46)
                 46 -> if (state.temperatures[i] < 48f) change(state, i, 158)
                 165 -> if (state.temperatures[i] < 700f) change(state, i, 59)
+                71 -> if (state.temperatures[i] > 0f) change(state, i, waterId)
+                56 -> if (state.temperatures[i] >= 1400f) change(state, i, 50)
+                50 -> if (state.temperatures[i] < 900f) change(state, i, 56)
+                57 -> if (state.temperatures[i] >= 1538f) change(state, i, 165)
+                58 -> if (state.temperatures[i] >= 1085f) change(state, i, 165)
+                59 -> if (state.temperatures[i] >= 1538f) change(state, i, 165)
+                60 -> if (state.temperatures[i] >= 1064f) change(state, i, 165)
+                79 -> if (state.temperatures[i] >= 1668f) change(state, i, 165)
+                81 -> if (state.temperatures[i] >= 660f) change(state, i, 165)
+                144 -> if (state.temperatures[i] >= 420f) change(state, i, 165)
+                145 -> if (state.temperatures[i] >= 327f) change(state, i, 165)
+                146 -> if (state.temperatures[i] >= 1455f) change(state, i, 165)
+                147 -> if (state.temperatures[i] >= 232f) change(state, i, 165)
+                148 -> if (state.temperatures[i] >= 950f) change(state, i, 165)
+                149 -> if (state.temperatures[i] >= 930f) change(state, i, 165)
                 else -> {
                     if (id == 129 || id == 32) reactAt(state, i)
+                    processPhaseChange(state, i)
                     processFuel(state, i)
                 }
             }
+        }
+    }
+
+    /**
+     * Explicit phase transitions for materials with a represented counterpart.
+     * Thresholds are gameplay approximations, not laboratory-grade thermodynamics.
+     */
+    private fun processPhaseChange(s: MaterialState, i: Int) {
+        val id = s.materialIds[i]
+        val temperature = s.temperatures[i]
+        when (id) {
+            157, 158 -> if (temperature > 60f) change(s, i, 46)
+            46 -> if (temperature < 48f) change(s, i, 158)
+            156 -> if (temperature > -78f) change(s, i, 135)
+            166 -> if (temperature > -196f) change(s, i, 139)
+            63 -> if (temperature > 180f) change(s, i, 88)
+            64 -> if (temperature > 170f) change(s, i, 88)
         }
     }
 
