@@ -4,7 +4,6 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class CoreSimulationTest {
@@ -33,6 +32,31 @@ class CoreSimulationTest {
         val s = MaterialState(2, 2); s.set(0, 0, 3, 120f)
         ReactionEngine(MaterialRegistry.DEFAULT).step(s)
         assertEquals(4, s.materialAt(0, 0))
+    }
+
+    @Test fun waterFreezesAndIceMelts() {
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT)
+        val s = MaterialState(2, 2)
+        s.set(0, 0, 3, -5f); engine.step(s)
+        assertEquals(55, s.materialAt(0, 0))
+        s.set(0, 0, 55, 5f); engine.step(s)
+        assertEquals(3, s.materialAt(0, 0))
+    }
+
+    @Test fun miscibleLiquidsBlendIntoOneResult() {
+        val s = MaterialState(2, 1)
+        s.set(0, 0, 3, 20f); s.set(1, 0, 37, 40f)
+        MaterialMixingEngine(MaterialRegistry.DEFAULT).step(s)
+        assertEquals(37, s.materialAt(0, 0))
+        assertEquals(37, s.materialAt(1, 0))
+        assertEquals(30f, s.temperatures[0])
+    }
+
+    @Test fun flammableMaterialIgnitesNearFire() {
+        val s = MaterialState(3, 1)
+        s.set(0, 0, 6); s.set(1, 0, 5)
+        ReactionEngine(MaterialRegistry.DEFAULT).step(s)
+        assertEquals(6, s.materialAt(1, 0))
     }
 
     @Test fun heatFlowsFromHotToCold() {

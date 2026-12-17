@@ -17,7 +17,6 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
                 }
             }
         }
-        // Gas moves upward at most one row per simulation tick.
         for (y in 1 until state.height) {
             val leftFirst = random.nextBoolean()
             for (n in 0 until state.width) {
@@ -42,11 +41,13 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
         if (canDisplace(s, below, m)) { s.swap(from, below); return }
         if (!diagonal) return
         val first = if (random.nextBoolean()) -1 else 1
-        for (dx in intArrayOf(first, -first)) {
-            val nx = x + dx
-            if (nx in 0 until s.width && canDisplace(s, s.index(nx, y + 1), m)) {
-                s.swap(from, s.index(nx, y + 1)); return
-            }
+        val nx1 = x + first
+        if (nx1 in 0 until s.width && canDisplace(s, s.index(nx1, y + 1), m)) {
+            s.swap(from, s.index(nx1, y + 1)); return
+        }
+        val nx2 = x - first
+        if (nx2 in 0 until s.width && canDisplace(s, s.index(nx2, y + 1), m)) {
+            s.swap(from, s.index(nx2, y + 1))
         }
     }
 
@@ -54,13 +55,16 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
         val from = s.index(x, y)
         moveFalling(s, x, y, m, diagonal = true)
         if (s.materialIds[from] != m.id) return
+        // Viscous liquids spread less often than water-like liquids.
+        if (random.nextFloat() < m.viscosity * 0.8f) return
         val first = if (random.nextBoolean()) -1 else 1
-        for (dx in intArrayOf(first, -first)) {
-            val nx = x + dx
-            if (nx in 0 until s.width && canDisplace(s, s.index(nx, y), m)) {
-                s.swap(from, s.index(nx, y))
-                break
-            }
+        val nx1 = x + first
+        if (nx1 in 0 until s.width && canDisplace(s, s.index(nx1, y), m)) {
+            s.swap(from, s.index(nx1, y)); return
+        }
+        val nx2 = x - first
+        if (nx2 in 0 until s.width && canDisplace(s, s.index(nx2, y), m)) {
+            s.swap(from, s.index(nx2, y))
         }
     }
 
