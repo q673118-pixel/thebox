@@ -63,7 +63,7 @@ class SandboxSurfaceView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        canvas.drawColor(0xFF0D131D.toInt())
+        canvas.drawColor(0xFF8B7775.toInt())
         synchronized(stateLock) {
             val currentRevision = stateRevision.get()
             if (bitmapRevision != currentRevision) {
@@ -76,7 +76,7 @@ class SandboxSurfaceView(
                         val id = ids[i]
                         if (id != lastIds[i]) {
                             lastIds[i] = id
-                            pixels[i] = if (id == 0) 0xFF111722.toInt()
+                            pixels[i] = if (id == 0) 0xFF8B7775.toInt()
                                 else if (id in colorById.indices && colorById[id] != 0) colorById[id] else 0xFFFFFFFF.toInt()
                             if (runStart < 0) runStart = x
                         } else if (runStart >= 0) {
