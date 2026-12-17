@@ -7,6 +7,9 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -19,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import dev.thebox.core.MaterialRegistry
+import dev.thebox.core.MaterialPhase
 import dev.thebox.core.MaterialState
 import dev.thebox.core.PhysicsEngine
 import dev.thebox.core.ReactionEngine
@@ -26,8 +30,6 @@ import dev.thebox.core.ThermalEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-
-private data class PaletteItem(val id: Int, val title: String, val color: Int)
 
 @Composable
 fun SandboxScreen() {
@@ -47,15 +49,14 @@ fun SandboxScreen() {
     var brush by remember { mutableIntStateOf(4) }
     var speed by remember { mutableFloatStateOf(1f) }
     var tool by remember { mutableStateOf("Кисть") }
-    val palette = remember {
-        listOf(
-            PaletteItem(2, "Песок", 0xFFFFC15A.toInt()),
-            PaletteItem(3, "Вода", 0xFF238DFF.toInt()),
-            PaletteItem(1, "Камень", 0xFF858B9B.toInt()),
-            PaletteItem(5, "Дерево", 0xFF9A623D.toInt()),
-            PaletteItem(4, "Пар", 0xFFB7C6E5.toInt()),
-            PaletteItem(6, "Огонь", 0xFFFF6338.toInt())
-        )
+    var showMaterials by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+    var phaseFilter by remember { mutableStateOf<MaterialPhase?>(null) }
+    val allMaterials = remember(registry) { registry.all() }
+    val selectedMaterial = registry[selected] ?: registry.require(2)
+    val visibleMaterials = allMaterials.filter { material ->
+        (phaseFilter == null || material.phase == phaseFilter) &&
+            (search.isBlank() || material.name.contains(search, ignoreCase = true))
     }
 
     LaunchedEffect(playing, speed) {
@@ -123,7 +124,7 @@ fun SandboxScreen() {
                 synchronized(lock) {
                     for (i in pixels.indices) {
                         val id = state.materialIds[i]
-                        pixels[i] = if (id == 0) 0xFF111522.toInt() else palette.firstOrNull { it.id == id }?.color ?: 0xFFFFFFFF.toInt()
+                        pixels[i] = if (id == 0) 0xFF111522.toInt() else registry[id]?.color ?: 0xFFFFFFFF.toInt()
                     }
                 }
                 bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
@@ -134,16 +135,13 @@ fun SandboxScreen() {
             }
         }
         Spacer(Modifier.height(10.dp))
-        Text("МАТЕРИАЛЫ", color = Color(0xFF8E93A8), style = MaterialTheme.typography.labelSmall)
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            palette.forEach { item ->
-                FilterChip(
-                    selected = selected == item.id,
-                    onClick = { selected = item.id; tool = "Кисть" },
-                    label = { Text(item.title) },
-                    leadingIcon = { Box(Modifier.size(10.dp).background(Color(item.color), RoundedCornerShape(50))) }
-                )
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("ВЫБРАНО", color = Color(0xFF8E93A8), style = MaterialTheme.typography.labelSmall)
+                Text(selectedMaterial.name, color = Color(selectedMaterial.color), style = MaterialTheme.typography.titleMedium)
+            }
+            FilledTonalButton(onClick = { showMaterials = true }) {
+                Text("Все материалы · ${allMaterials.size}")
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -159,6 +157,57 @@ fun SandboxScreen() {
             Text("${speed.toInt()}×", color = Color.White)
         }
         Text("Касайся поля, чтобы добавлять материал  •  Кадр $frame", color = Color(0xFF62697E), style = MaterialTheme.typography.labelSmall)
+    }
+
+    if (showMaterials) {
+        ModalBottomSheet(
+            onDismissRequest = { showMaterials = false },
+            containerColor = Color(0xFF151722),
+            contentColor = Color.White
+        ) {
+            Column(Modifier.fillMaxWidth().fillMaxHeight(0.82f).padding(horizontal = 16.dp)) {
+                Text("Каталог материалов", style = MaterialTheme.typography.titleLarge)
+                TextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp),
+                    placeholder = { Text("Поиск материала") },
+                    singleLine = true
+                )
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = phaseFilter == null, onClick = { phaseFilter = null }, label = { Text("Все") })
+                    FilterChip(selected = phaseFilter == MaterialPhase.POWDER, onClick = { phaseFilter = MaterialPhase.POWDER }, label = { Text("Сыпучие") })
+                    FilterChip(selected = phaseFilter == MaterialPhase.LIQUID, onClick = { phaseFilter = MaterialPhase.LIQUID }, label = { Text("Жидкости") })
+                    FilterChip(selected = phaseFilter == MaterialPhase.SOLID, onClick = { phaseFilter = MaterialPhase.SOLID }, label = { Text("Твёрдые") })
+                    FilterChip(selected = phaseFilter == MaterialPhase.GAS, onClick = { phaseFilter = MaterialPhase.GAS }, label = { Text("Газы") })
+                    FilterChip(selected = phaseFilter == MaterialPhase.ENERGY, onClick = { phaseFilter = MaterialPhase.ENERGY }, label = { Text("Энергия") })
+                }
+                Text("${visibleMaterials.size} материалов", color = Color(0xFF9CA1B2), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(vertical = 8.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(visibleMaterials, key = { it.id }) { material ->
+                        FilterChip(
+                            selected = selected == material.id,
+                            onClick = {
+                                selected = material.id
+                                tool = "Кисть"
+                                showMaterials = false
+                            },
+                            label = { Text(material.name, maxLines = 1) },
+                            leadingIcon = {
+                                Box(Modifier.size(11.dp).background(Color(material.color), RoundedCornerShape(50)))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+            }
+        }
     }
 }
 
