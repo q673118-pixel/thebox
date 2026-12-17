@@ -143,7 +143,7 @@ class ReactionEngine(
         heatNeighbours(s, i)
         // A flame is a moving plume, not a static painted tile. Spawn a few
         // independent flame cells above and diagonally above the hot core.
-        if (s.ages[i] % 2 == 0) emitFlame(s, i)
+        if (s.ages[i] % 4 == 0) emitFlame(s, i)
 
         val water = adjacentIndex(s, i, waterId)
         if (water >= 0) {
@@ -180,7 +180,7 @@ class ReactionEngine(
             if (x + 1 < s.width) (y - 1) * s.width + x + 1 else -1
         )
         val target = candidates.filter { it >= 0 && s.materialIds[it] == 0 }.randomOrNull(random) ?: return
-        if (random.nextFloat() < 0.72f) {
+        if (random.nextFloat() < 0.22f) {
             s.materialIds[target] = fireId
             s.temperatures[target] = 760f + random.nextInt(0, 180)
             s.ages[target] = 0
