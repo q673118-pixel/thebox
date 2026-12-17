@@ -46,6 +46,10 @@ class ReactionEngine(
                 steamId -> if (state.temperatures[i] < 92f) change(state, i, waterId)
                 iceId -> if (state.temperatures[i] > 0f) change(state, i, waterId)
                 fireId -> processFire(state, i)
+                32 -> {
+                    state.temperatures[i] = max(state.temperatures[i], 1100f)
+                    heatFuelAroundLava(state, i)
+                }
                 smokeId, 170 -> {
                     state.ages[i]++
                     if (state.ages[i] > 150) clear(state, i)
@@ -71,6 +75,8 @@ class ReactionEngine(
     private fun processFuel(s: MaterialState, i: Int) {
         val id = s.materialIds[i]
         if (id !in flammable.indices || !flammable[id] || isFireSuppressed(s, i)) return
+        val lavaHeat = adjacentIndex(s, i, 32) >= 0
+        if (lavaHeat) s.temperatures[i] = max(s.temperatures[i], ignition[id] + 8f)
         if (s.temperatures[i] < ignition[id]) {
             // Cooling below ignition pauses the burn progression rather than deleting fuel.
             s.ages[i] = (s.ages[i] - 1).coerceAtLeast(0)
@@ -79,6 +85,7 @@ class ReactionEngine(
 
         s.ages[i]++
         if (s.ages[i] == 1) emitFlame(s, i)
+        if (s.ages[i] % 3 == 0) emitSmoke(s, i % s.width, i / s.width, s.temperatures[i])
         val burnDuration = when {
             id == woodId -> 55
             id == 126 || id == 127 || id == 128 || id == 136 || id == 137 -> 24
@@ -100,6 +107,9 @@ class ReactionEngine(
         val x = i % s.width
         val y = i / s.width
         heatNeighbours(s, i)
+        // A flame is a moving plume, not a static painted tile. Spawn a few
+        // independent flame cells above and diagonally above the hot core.
+        if (s.ages[i] % 2 == 0) emitFlame(s, i)
 
         val water = adjacentIndex(s, i, waterId)
         if (water >= 0) {
@@ -127,12 +137,27 @@ class ReactionEngine(
     }
 
     private fun emitFlame(s: MaterialState, i: Int) {
-        for (n in neighborIndices(s, i)) {
-            if (s.materialIds[n] == 0 && random.nextFloat() < 0.65f) {
-                s.materialIds[n] = fireId
-                s.temperatures[n] = 800f
-                s.ages[n] = 0
-                return
+        val x = i % s.width
+        val y = i / s.width
+        if (y == 0) return
+        val candidates = intArrayOf(
+            (y - 1) * s.width + x,
+            if (x > 0) (y - 1) * s.width + x - 1 else -1,
+            if (x + 1 < s.width) (y - 1) * s.width + x + 1 else -1
+        )
+        val target = candidates.filter { it >= 0 && s.materialIds[it] == 0 }.randomOrNull(random) ?: return
+        if (random.nextFloat() < 0.72f) {
+            s.materialIds[target] = fireId
+            s.temperatures[target] = 760f + random.nextInt(0, 180)
+            s.ages[target] = 0
+        }
+    }
+
+    private fun heatFuelAroundLava(s: MaterialState, lavaIndex: Int) {
+        for (n in neighborIndices(s, lavaIndex)) {
+            val id = s.materialIds[n]
+            if (id in flammable.indices && flammable[id]) {
+                s.temperatures[n] = max(s.temperatures[n], ignition[id] + 12f)
             }
         }
     }
