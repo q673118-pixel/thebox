@@ -1,3 +1,5 @@
+import java.util.zip.GZIPInputStream
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -40,7 +42,7 @@ val unpackArtegraFont by tasks.registering {
         val output = generatedArtegraResources.get()
             .file("font/artegra_soft_global_bold_rounded.ttf").asFile
         output.parentFile.mkdirs()
-        java.util.zip.GZIPInputStream(compressedFont.asFile.inputStream()).use { input ->
+        GZIPInputStream(compressedFont.asFile.inputStream()).use { input ->
             output.outputStream().use { stream -> input.copyTo(stream) }
         }
     }
