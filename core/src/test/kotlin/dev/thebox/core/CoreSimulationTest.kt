@@ -131,6 +131,27 @@ class CoreSimulationTest {
         assertEquals(4, s.materialAt(1, 0))
     }
 
+    @Test fun waterDissolvesSaltAndSugarAndMakesMudWithSoil() {
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT)
+        val saltWater = MaterialState(2, 1)
+        saltWater.set(0, 0, 3); saltWater.set(1, 0, 10)
+        engine.step(saltWater)
+        assertEquals(39, saltWater.materialAt(0, 0))
+        assertEquals(39, saltWater.materialAt(1, 0))
+
+        val sugarWater = MaterialState(2, 1)
+        sugarWater.set(0, 0, 3); sugarWater.set(1, 0, 11)
+        engine.step(sugarWater)
+        assertEquals(44, sugarWater.materialAt(0, 0))
+        assertEquals(44, sugarWater.materialAt(1, 0))
+
+        val wetSoil = MaterialState(2, 1)
+        wetSoil.set(0, 0, 3); wetSoil.set(1, 0, 14)
+        engine.step(wetSoil)
+        assertEquals(53, wetSoil.materialAt(0, 0))
+        assertEquals(53, wetSoil.materialAt(1, 0))
+    }
+
     @Test fun heatedGlassMeltsAndCoolsBackToSolid() {
         val s = MaterialState(1, 1)
         val engine = ReactionEngine(MaterialRegistry.DEFAULT)
