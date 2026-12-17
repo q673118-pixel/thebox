@@ -7,13 +7,21 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
     private val phase = IntArray((definitions.maxOfOrNull { it.id } ?: 0) + 1)
     private val density = FloatArray(phase.size)
     private val viscosity = FloatArray(phase.size)
+
     init {
-        definitions.forEach { phase[it.id] = it.phase.ordinal; density[it.id] = it.density; viscosity[it.id] = it.viscosity }
+        definitions.forEach {
+            phase[it.id] = it.phase.ordinal
+            density[it.id] = it.density
+            viscosity[it.id] = it.viscosity
+        }
     }
 
     fun step(state: MaterialState) {
         val w = state.width
         val h = state.height
+
+        // Powders and liquids fall from top to bottom. Random scan direction avoids
+        // a persistent left/right bias in piles and liquid surfaces.
         for (y in h - 2 downTo 0) {
             val leftFirst = random.nextBoolean()
             for (n in 0 until w) {
@@ -27,16 +35,17 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
                 }
             }
         }
-        // Gases lighter than air rise; denser gases settle. Opposite scan directions
-        // prevent a particle from travelling multiple cells during one simulation tick.
+
+        // Light gases rise; dense gases settle. Their sideways diffusion prevents
+        // perfectly straight columns and lets gas fill open spaces.
         for (y in 1 until h) {
             val leftFirst = random.nextBoolean()
             for (n in 0 until w) {
                 val x = if (leftFirst) n else w - 1 - n
                 val i = y * w + x
                 val id = state.materialIds[i]
-                if (id <= 0 || id >= phase.size || phase[id] != MaterialPhase.GAS.ordinal) continue
-                if (density[id] <= 0.0012f) moveGas(state, x, y, -1)
+                if (id > 0 && id < phase.size && phase[id] == MaterialPhase.GAS.ordinal &&
+                    density[id] <= 0.0012f) moveGas(state, x, y, -1)
             }
         }
         for (y in h - 2 downTo 0) {
@@ -45,8 +54,8 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
                 val x = if (leftFirst) n else w - 1 - n
                 val i = y * w + x
                 val id = state.materialIds[i]
-                if (id <= 0 || id >= phase.size || phase[id] != MaterialPhase.GAS.ordinal) continue
-                if (density[id] > 0.0012f) moveGas(state, x, y, 1)
+                if (id > 0 && id < phase.size && phase[id] == MaterialPhase.GAS.ordinal &&
+                    density[id] > 0.0012f) moveGas(state, x, y, 1)
             }
         }
     }
@@ -54,27 +63,57 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
     private fun moveGas(s: MaterialState, x: Int, y: Int, verticalDirection: Int) {
         val from = y * s.width + x
         val targetY = y + verticalDirection
-        if (targetY !in 0 until s.height) return
-        val diagonal = x + if (random.nextBoolean()) -1 else 1
-        if (diagonal in 0 until s.width) {
-            val target = targetY * s.width + diagonal
-            if (s.materialIds[target] == 0) {
-                s.swap(from, target)
+        if (targetY in 0 until s.height) {
+            val firstSide = if (random.nextBoolean()) -1 else 1
+            val diagonalX = x + firstSide
+            if (diagonalX in 0 until s.width) {
+                val diagonal = targetY * s.width + diagonalX
+                if (s.materialIds[diagonal] == 0) {
+                    s.swap(from, diagonal)
+                    return
+                }
+            }
+            val straight = targetY * s.width + x
+            if (s.materialIds[straight] == 0) {
+                s.swap(from, straight)
                 return
             }
+            val otherX = x - firstSide
+            if (otherX in 0 until s.width) {
+                val otherDiagonal = targetY * s.width + otherX
+                if (s.materialIds[otherDiagonal] == 0 && random.nextFloat() < 0.55f) {
+                    s.swap(from, otherDiagonal)
+                    return
+                }
+            }
         }
-        val straight = targetY * s.width + x
-        if (s.materialIds[straight] == 0) s.swap(from, straight)
+
+        // When vertically blocked, gas still diffuses sideways, but more slowly.
+        if (random.nextFloat() < 0.24f) {
+            val side = if (random.nextBoolean()) -1 else 1
+            val nextX = x + side
+            if (nextX in 0 until s.width && s.materialIds[from + side] == 0) {
+                s.swap(from, from + side)
+                return
+            }
+            val otherX = x - side
+            if (otherX in 0 until s.width && s.materialIds[from - side] == 0)
+                s.swap(from, from - side)
+        }
     }
 
     private fun moveFalling(s: MaterialState, x: Int, y: Int, id: Int) {
         val from = y * s.width + x
         val below = from + s.width
-        if (canDisplace(s.materialIds[below], id)) { s.swap(from, below); return }
+        if (canDisplace(s.materialIds[below], id)) {
+            s.swap(from, below)
+            return
+        }
         val first = if (random.nextBoolean()) -1 else 1
         val x1 = x + first
         if (x1 in 0 until s.width && canDisplace(s.materialIds[below + first], id)) {
-            s.swap(from, below + first); return
+            s.swap(from, below + first)
+            return
         }
         val x2 = x - first
         if (x2 in 0 until s.width && canDisplace(s.materialIds[below - first], id))
@@ -86,11 +125,27 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
         moveFalling(s, x, y, id)
         if (s.materialIds[from] != id) return
         if (random.nextFloat() < viscosity[id] * 0.8f) return
+
         val direction = if (random.nextBoolean()) -1 else 1
-        if (x + direction in 0 until s.width && canDisplace(s.materialIds[from + direction], id)) {
-            s.swap(from, from + direction); return
+        // Low-viscosity liquids spread more readily across flat surfaces.
+        val spread = when {
+            viscosity[id] < 0.12f -> 3
+            viscosity[id] < 0.3f -> 2
+            else -> 1
         }
-        if (x - direction in 0 until s.width && canDisplace(s.materialIds[from - direction], id))
+        for (distance in 1..spread) {
+            val dx = direction * distance
+            val targetX = x + dx
+            if (targetX !in 0 until s.width) break
+            val target = from + dx
+            if (s.materialIds[target] != 0) break
+            if (distance == spread || random.nextFloat() < 0.72f) {
+                s.swap(from, target)
+                return
+            }
+        }
+        val opposite = x - direction
+        if (opposite in 0 until s.width && s.materialIds[from - direction] == 0)
             s.swap(from, from - direction)
     }
 
