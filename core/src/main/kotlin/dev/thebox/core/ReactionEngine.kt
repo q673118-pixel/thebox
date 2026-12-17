@@ -4,8 +4,8 @@ import kotlin.math.max
 import kotlin.random.Random
 
 /**
- * Lightweight cellular reaction system. Rules are intentionally stylized for a
- * falling-sand game; they are not a chemical or combustion simulator.
+ * Cellular sandbox reactions. Temperatures and rates are stylized game values,
+ * not a predictive chemistry model.
  */
 class ReactionEngine(
     private val registry: MaterialRegistry,
@@ -33,67 +33,64 @@ class ReactionEngine(
     }
 
     fun step(state: MaterialState) {
-        // Reverse scan keeps newly-created products from being processed repeatedly
-        // during the same simulation tick.
         for (i in state.size - 1 downTo 0) {
             val id = state.materialIds[i]
             when (id) {
                 waterId -> {
                     if (state.temperatures[i] >= evaporationTemperature && registry[steamId] != null) {
-                        state.materialIds[i] = steamId
-                        state.ages[i] = 0
+                        change(state, i, steamId)
                     } else if (state.temperatures[i] <= 0f && registry[iceId] != null) {
-                        state.materialIds[i] = iceId
-                        state.ages[i] = 0
+                        change(state, i, iceId)
                     }
                 }
-                steamId -> if (state.temperatures[i] < 92f) {
-                    state.materialIds[i] = waterId
-                    state.ages[i] = 0
-                }
-                iceId -> if (state.temperatures[i] > 0f) {
-                    state.materialIds[i] = waterId
-                    state.ages[i] = 0
-                }
+                steamId -> if (state.temperatures[i] < 92f) change(state, i, waterId)
+                iceId -> if (state.temperatures[i] > 0f) change(state, i, waterId)
                 fireId -> processFire(state, i)
-                smokeId -> {
+                smokeId, 170 -> {
                     state.ages[i]++
-                    if (state.ages[i] > 150) {
-                        state.materialIds[i] = 0
-                        state.temperatures[i] = 20f
-                        state.ages[i] = 0
-                    }
+                    if (state.ages[i] > 150) clear(state, i)
                 }
-                156 -> { // Dry ice: sublimates into carbon dioxide.
-                    if (state.temperatures[i] > -78f) change(state, i, 135)
-                }
-                166 -> { // Liquid nitrogen warms into nitrogen gas.
-                    if (state.temperatures[i] > -196f) change(state, i, 139)
-                }
-                157 -> { // Paraffin softens/melts.
-                    if (state.temperatures[i] > 58f) change(state, i, 46)
-                }
-                158 -> { // Wax melts.
-                    if (state.temperatures[i] > 62f) change(state, i, 46)
-                }
+                156 -> if (state.temperatures[i] > -78f) change(state, i, 135)
+                166 -> if (state.temperatures[i] > -196f) change(state, i, 139)
+                157 -> if (state.temperatures[i] > 58f) change(state, i, 46)
+                158 -> if (state.temperatures[i] > 62f) change(state, i, 46)
                 46 -> if (state.temperatures[i] < 48f) change(state, i, 158)
-                165 -> { // Molten metal solidifies as it cools.
-                    if (state.temperatures[i] < 700f) change(state, i, 59)
-                }
+                165 -> if (state.temperatures[i] < 700f) change(state, i, 59)
                 else -> {
                     if (id == 129 || id == 32) reactAt(state, i)
-                    val current = state.materialIds[i]
-                    if (current in flammable.indices && flammable[current] &&
-                        (state.temperatures[i] >= ignition[current] || hasAdjacent(state, i, fireId)) &&
-                        !isFireSuppressed(state, i)) {
-                        // Ignition starts a sustained flame cell. The original fuel is
-                        // consumed gradually by the flame lifetime rather than instantly.
-                        state.materialIds[i] = fireId
-                        state.temperatures[i] = max(state.temperatures[i], 800f)
-                        state.ages[i] = 0
-                    }
+                    processFuel(state, i)
                 }
             }
+        }
+    }
+
+    /**
+     * Fuel stays visible while it heats and burns. Its age is the burn progress;
+     * the cell becomes ash only after sustained exposure above its ignition point.
+     */
+    private fun processFuel(s: MaterialState, i: Int) {
+        val id = s.materialIds[i]
+        if (id !in flammable.indices || !flammable[id] || isFireSuppressed(s, i)) return
+        if (s.temperatures[i] < ignition[id]) {
+            // Cooling below ignition pauses the burn progression rather than deleting fuel.
+            s.ages[i] = (s.ages[i] - 1).coerceAtLeast(0)
+            return
+        }
+
+        s.ages[i]++
+        if (s.ages[i] == 1) emitFlame(s, i)
+        val burnDuration = when {
+            id == woodId -> 55
+            id == 126 || id == 127 || id == 128 || id == 136 || id == 137 -> 24
+            id == 157 || id == 158 -> 38
+            else -> 42
+        }
+        if (s.ages[i] >= burnDuration) {
+            val x = i % s.width
+            val y = i / s.width
+            change(s, i, if (registry[8] != null) 8 else 0)
+            s.temperatures[i] = max(100f, s.temperatures[i] * 0.72f)
+            emitSmoke(s, x, y, s.temperatures[i])
         }
     }
 
@@ -102,75 +99,56 @@ class ReactionEngine(
         s.temperatures[i] = max(s.temperatures[i], 800f)
         val x = i % s.width
         val y = i / s.width
+        heatNeighbours(s, i)
 
-        // Flames heat a wider cross-shaped neighborhood; thermal conduction
-        // then distributes energy through the rest of the scene.
-        heatNeighbours(s, x, y)
         val water = adjacentIndex(s, i, waterId)
         if (water >= 0) {
             change(s, water, steamId)
             s.temperatures[water] = max(s.temperatures[water], 100f)
-            // A wet flame is extinguished and leaves a short-lived smoke puff.
             change(s, i, smokeId)
-            s.ages[i] = 0
+            s.temperatures[i] = 100f
             return
         }
 
-        // CO2, inert gas and foam act as simple game extinguishers.
         if (isFireSuppressed(s, i)) {
-            finishFlame(s, i, leaveAsh = false)
+            change(s, i, smokeId)
+            s.temperatures[i] = 80f
             return
         }
 
-        // A flame can ignite adjacent fuel, but only if it has warmed sufficiently.
-        // The probability creates an irregular, non-instantaneous fire front.
-        val neighbors = neighborIndices(s, i)
-        for (n in neighbors) {
-            val targetId = s.materialIds[n]
-            if (targetId in flammable.indices && flammable[targetId] &&
-                s.temperatures[n] >= ignition[targetId] * 0.62f &&
-                random.nextFloat() < 0.42f) {
-                s.materialIds[n] = fireId
-                s.temperatures[n] = max(s.temperatures[n], 800f)
-                s.ages[n] = 0
-            }
-        }
-
-        val lifetime = max(30, fireLifetimeTicks * 3)
-        if (s.ages[i] >= lifetime) finishFlame(s, i, leaveAsh = true)
-    }
-
-    private fun finishFlame(s: MaterialState, i: Int, leaveAsh: Boolean) {
-        val x = i % s.width
-        val y = i / s.width
-        if (leaveAsh && registry[8] != null) {
-            s.materialIds[i] = 8 // ash residue
-            s.temperatures[i] = max(120f, s.temperatures[i] * 0.35f)
-            s.ages[i] = 0
-        } else {
-            s.materialIds[i] = 0
-            s.temperatures[i] = 20f
-            s.ages[i] = 0
-        }
-        // Smoke is emitted above the burning point when that cell is empty.
-        if (y > 0) {
-            val above = i - s.width
-            if (s.materialIds[above] == 0) {
-                s.materialIds[above] = smokeId
-                s.temperatures[above] = max(90f, s.temperatures[i] * 0.5f)
-                s.ages[above] = 0
-            }
+        // Flames are short-lived heat sources. Fuel is ignited by reaching its
+        // own temperature threshold; it is never replaced by a flame instantly.
+        val lifetime = max(36, fireLifetimeTicks * 3)
+        if (s.ages[i] >= lifetime) {
+            change(s, i, smokeId)
+            s.temperatures[i] = 90f
+            emitSmoke(s, x, y, 100f)
         }
     }
 
-    private fun isFireSuppressed(s: MaterialState, i: Int): Boolean {
+    private fun emitFlame(s: MaterialState, i: Int) {
         for (n in neighborIndices(s, i)) {
-            when (s.materialIds[n]) {
-                135, 163, 169 -> return true // carbon dioxide, foam, inert gas
+            if (s.materialIds[n] == 0 && random.nextFloat() < 0.65f) {
+                s.materialIds[n] = fireId
+                s.temperatures[n] = 800f
+                s.ages[n] = 0
+                return
             }
         }
-        return false
     }
+
+    private fun emitSmoke(s: MaterialState, x: Int, y: Int, temperature: Float) {
+        if (y <= 0) return
+        val above = (y - 1) * s.width + x
+        if (s.materialIds[above] == 0) {
+            s.materialIds[above] = smokeId
+            s.temperatures[above] = max(90f, temperature * 0.5f)
+            s.ages[above] = 0
+        }
+    }
+
+    private fun isFireSuppressed(s: MaterialState, i: Int): Boolean =
+        neighborIndices(s, i).any { s.materialIds[it] == 135 || s.materialIds[it] == 163 || s.materialIds[it] == 169 }
 
     private fun reactAt(s: MaterialState, i: Int) {
         val id = s.materialIds[i]
@@ -194,20 +172,17 @@ class ReactionEngine(
         }
     }
 
-    private fun heatNeighbours(s: MaterialState, x: Int, y: Int) {
-        val source = s.temperatures[y * s.width + x]
-        val i = y * s.width + x
+    private fun heatNeighbours(s: MaterialState, i: Int) {
+        val source = s.temperatures[i]
         for (n in neighborIndices(s, i)) {
             val id = s.materialIds[n]
             if (id == 0) continue
             val capacity = heatCapacity.getOrElse(id) { 1f }.coerceAtLeast(0.1f)
             val difference = source - s.temperatures[n]
-            s.temperatures[n] += (difference * 0.035f / capacity).coerceIn(0f, 18f)
+            val transfer = (difference * 0.035f / capacity).coerceIn(0f, 18f)
+            s.temperatures[n] += transfer
         }
     }
-
-    private fun hasAdjacent(s: MaterialState, i: Int, id: Int): Boolean =
-        adjacentIndex(s, i, id) >= 0
 
     private fun adjacentIndex(s: MaterialState, i: Int, id: Int): Int =
         neighborIndices(s, i).firstOrNull { s.materialIds[it] == id } ?: -1
@@ -226,6 +201,12 @@ class ReactionEngine(
 
     private fun change(s: MaterialState, i: Int, id: Int) {
         s.materialIds[i] = id
+        s.ages[i] = 0
+    }
+
+    private fun clear(s: MaterialState, i: Int) {
+        s.materialIds[i] = 0
+        s.temperatures[i] = 20f
         s.ages[i] = 0
     }
 }
