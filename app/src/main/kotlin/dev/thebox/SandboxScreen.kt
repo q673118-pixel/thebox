@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SandboxScreen() {
     val width = 144
@@ -113,13 +114,13 @@ fun SandboxScreen() {
                 Modifier.fillMaxSize()
                     .pointerInput(selected, tool, brush) {
                         detectTapGestures { p ->
-                            synchronized(lock) { paintAt(state, width, height, size.width, size.height, p, selected, brush, tool) }
+                            synchronized(lock) { paintAt(state, width, height, size.width.toFloat(), size.height.toFloat(), p, selected, brush, tool) }
                             frame++
                         }
                     }
                     .pointerInput(selected, tool, brush) {
                         detectDragGestures { change, _ ->
-                            synchronized(lock) { paintAt(state, width, height, size.width, size.height, change.position, selected, brush, tool) }
+                            synchronized(lock) { paintAt(state, width, height, size.width.toFloat(), size.height.toFloat(), change.position, selected, brush, tool) }
                             frame++
                         }
                     }
