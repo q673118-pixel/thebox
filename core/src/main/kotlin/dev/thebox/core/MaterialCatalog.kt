@@ -107,8 +107,6 @@ object MaterialCatalog {
         energy.forEachIndexed { i, n ->
             add(m(107 + i, n, MaterialPhase.ENERGY, 0f, energyColors[i], conductivity = 0f))
         }
-    }
-
 
         // 50 additional materials (IDs 121..170). Properties are game-simulation parameters.
         add(m(121, "Уран", MaterialPhase.SOLID, 19.1f, 0xFF8DAD45, heat = 0.12f, conductivity = 0.28f))
@@ -161,6 +159,8 @@ object MaterialCatalog {
         add(m(168, "Токсичный туман", MaterialPhase.GAS, 0.0015f, 0xFF9CBF65, conductivity = 0.012f))
         add(m(169, "Инертный газ", MaterialPhase.GAS, 0.0011f, 0xFFC1C8D2, conductivity = 0.01f))
         add(m(170, "Искусственный дым", MaterialPhase.GAS, 0.001f, 0xFF858B99, conductivity = 0.01f))
+
+    }
 
     init { check(definitions.size == 170) { "Expected 170 materials, got ${definitions.size}" } }
 }
