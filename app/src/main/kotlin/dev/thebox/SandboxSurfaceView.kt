@@ -14,6 +14,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
+import kotlin.random.Random
 
 enum class PaintTool { BRUSH, ERASER }
 
@@ -44,6 +45,14 @@ class SandboxSurfaceView(
     private var pinchDistance = 0f
     private var pinchScale = 1f
     private var drawing = false
+    private val particleRandom = Random.Default
+    private val particleX = FloatArray(180)
+    private val particleY = FloatArray(180)
+    private val particleVX = FloatArray(180)
+    private val particleVY = FloatArray(180)
+    private val particleLife = IntArray(180)
+    private val particleColor = IntArray(180)
+    private var particleCursor = 0
 
     init { isClickable = true }
 
@@ -125,7 +134,60 @@ class SandboxSurfaceView(
         offsetY = offsetY.coerceIn(min(0f, height - drawH), max(0f, height - drawH))
         destination.set(offsetX, offsetY, offsetX + drawW, offsetY + drawH)
         canvas.drawBitmap(bitmap, null, destination, paint)
-        if (animating) postInvalidateDelayed(33)
+        if (animating) {
+            drawFireParticles(canvas)
+            postInvalidateDelayed(33)
+        }
+    }
+
+    /**
+     * Lightweight render-only embers. They are deliberately separate from the
+     * cellular material grid, so sparks do not become permanent fire cells.
+     */
+    private fun drawFireParticles(canvas: Canvas) {
+        synchronized(stateLock) {
+            val ids = state.materialIds
+            var checked = 0
+            for (i in ids.indices) {
+                if (ids[i] != 6) continue
+                checked++
+                if (checked % 3 != 0 || particleRandom.nextFloat() > 0.035f) continue
+                val slot = particleCursor
+                particleCursor = (particleCursor + 1) % particleX.size
+                particleX[slot] = (i % state.width) + particleRandom.nextFloat()
+                particleY[slot] = (i / state.width) + particleRandom.nextFloat() * 0.65f
+                particleVX[slot] = (particleRandom.nextFloat() - 0.5f) * 0.42f
+                particleVY[slot] = -0.25f - particleRandom.nextFloat() * 0.65f
+                particleLife[slot] = 9 + particleRandom.nextInt(15)
+                particleColor[slot] = when (particleRandom.nextInt(3)) {
+                    0 -> 0xFFFFE58A.toInt()
+                    1 -> 0xFFFF9A32.toInt()
+                    else -> 0xFFE94B24.toInt()
+                }
+            }
+        }
+
+        val cellWidth = destination.width() / state.width
+        val cellHeight = destination.height() / state.height
+        val radius = (min(cellWidth, cellHeight) * 0.22f).coerceAtLeast(0.7f)
+        val sparkPaint = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
+        for (i in particleLife.indices) {
+            if (particleLife[i] <= 0) continue
+            particleX[i] += particleVX[i]
+            particleY[i] += particleVY[i]
+            particleVY[i] += 0.018f
+            particleLife[i]--
+            sparkPaint.color = particleColor[i]
+            val alpha = (255 * (particleLife[i] / 23f).coerceIn(0.18f, 1f)).toInt()
+            sparkPaint.alpha = alpha
+            canvas.drawRect(
+                destination.left + particleX[i] * cellWidth,
+                destination.top + particleY[i] * cellHeight,
+                destination.left + particleX[i] * cellWidth + radius,
+                destination.top + particleY[i] * cellHeight + radius,
+                sparkPaint
+            )
+        }
     }
 
     private fun shade(color: Int, factor: Float): Int {
