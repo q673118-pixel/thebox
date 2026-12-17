@@ -1,36 +1,23 @@
 package dev.thebox
 
-import android.graphics.Bitmap
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
-import dev.thebox.core.MaterialRegistry
-import dev.thebox.core.MaterialPhase
-import dev.thebox.core.MaterialMixingEngine
-import dev.thebox.core.MaterialState
-import dev.thebox.core.PhysicsEngine
-import dev.thebox.core.ReactionEngine
-import dev.thebox.core.ThermalEngine
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.thebox.core.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,35 +26,51 @@ fun SandboxScreen() {
     val height = 224
     val state = remember { MaterialState(width, height, 50_000) }
     val lock = remember { Any() }
+    val revision = remember { AtomicLong(0L) }
     val registry = remember { MaterialRegistry.DEFAULT }
     val physics = remember { PhysicsEngine(registry) }
     val thermal = remember { ThermalEngine(registry) }
     val reactions = remember { ReactionEngine(registry) }
     val mixing = remember { MaterialMixingEngine(registry) }
-    val bitmap = remember { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }
-    val pixels = remember { IntArray(width * height) }
     var selected by remember { mutableIntStateOf(2) }
     var playing by remember { mutableStateOf(true) }
-    var frame by remember { mutableIntStateOf(0) }
     var brush by remember { mutableIntStateOf(4) }
-    var speed by remember { mutableFloatStateOf(1f) }
-    var tool by remember { mutableStateOf("Кисть") }
+    var speed by remember { mutableIntStateOf(1) }
+    var tool by remember { mutableStateOf(PaintTool.BRUSH) }
     var showMaterials by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var phaseFilter by remember { mutableStateOf<MaterialPhase?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     val allMaterials = remember(registry) { registry.all() }
     val selectedMaterial = registry[selected] ?: registry.require(2)
-    val visibleMaterials = allMaterials.filter { material ->
-        (phaseFilter == null || material.phase == phaseFilter) &&
-            (search.isBlank() || material.name.contains(search, ignoreCase = true))
+    val visibleMaterials = remember(allMaterials, search, phaseFilter) {
+        allMaterials.filter {
+            (phaseFilter == null || it.phase == phaseFilter) &&
+                (search.isBlank() || it.name.contains(search, ignoreCase = true))
+        }
     }
 
-    LaunchedEffect(playing, speed) {
-        while (true) {
-            if (playing) {
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> foreground = true
+                Lifecycle.Event.ON_STOP, Lifecycle.Event.ON_PAUSE -> foreground = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(playing, speed, foreground) {
+        var nextTick = System.nanoTime()
+        while (playing && foreground) {
+            val now = System.nanoTime()
+            if (now >= nextTick) {
                 withContext(Dispatchers.Default) {
                     synchronized(lock) {
-                        repeat(speed.toInt().coerceAtLeast(1)) {
+                        repeat(speed) {
                             physics.step(state)
                             mixing.step(state)
                             thermal.step(state)
@@ -75,164 +78,117 @@ fun SandboxScreen() {
                         }
                     }
                 }
-                frame++
+                revision.incrementAndGet()
+                nextTick += 50_000_000L
+                if (now - nextTick > 200_000_000L) nextTick = now
             }
-            delay(50)
+            delay(4)
         }
     }
 
-    Column(
-        Modifier.fillMaxSize().background(Color(0xFF090A10)).padding(horizontal = 14.dp, vertical = 10.dp)
-    ) {
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF0B0D12)).padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
-                Text("THEBOX", style = MaterialTheme.typography.titleLarge, color = Color.White)
-                Text("PHYSICS SANDBOX  •  0.1.0", style = MaterialTheme.typography.labelSmall, color = Color(0xFF85899A))
+                Text("TheBox", style = MaterialTheme.typography.headlineSmall, color = Color(0xFFF2F3F7))
+                Text("PHYSICS SANDBOX", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B93A4))
             }
-            Text("${state.size / 1000}K CELLS", color = Color(0xFF8C91A5), style = MaterialTheme.typography.labelSmall)
+            Surface(color = Color(0xFF1A202B), shape = RoundedCornerShape(20.dp)) {
+                Text("144 × 224", modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    color = Color(0xFFB7C0D0), style = MaterialTheme.typography.labelMedium)
+            }
         }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ControlButton(if (playing) "Ⅱ" else "▶", Modifier.weight(1f)) { playing = !playing }
-            ControlButton("Шаг", Modifier.weight(1f)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            FilledTonalButton(onClick = { playing = !playing }, modifier = Modifier.weight(1f)) {
+                Text(if (playing && foreground) "Ⅱ Пауза" else "▶ Старт")
+            }
+            OutlinedButton(onClick = {
                 synchronized(lock) {
                     physics.step(state); mixing.step(state); thermal.step(state); reactions.step(state)
                 }
-                frame++
-            }
-            ControlButton("Очистить", Modifier.weight(1.4f)) {
-                synchronized(lock) { state.clear() }
-                frame++
-            }
+                revision.incrementAndGet()
+            }, modifier = Modifier.weight(1f)) { Text("Шаг") }
+            OutlinedButton(onClick = { synchronized(lock) { state.clear() }; revision.incrementAndGet() },
+                modifier = Modifier.weight(1f)) { Text("Очистить") }
         }
-        Spacer(Modifier.height(10.dp))
-        BoxWithConstraints(
-            Modifier.weight(1f).fillMaxWidth().background(Color(0xFF10131D), RoundedCornerShape(14.dp)).padding(6.dp),
-            contentAlignment = androidx.compose.ui.Alignment.Center
-        ) {
-            Canvas(
-                Modifier.fillMaxSize()
-                    .pointerInput(selected, tool, brush) {
-                        detectTapGestures { p ->
-                            synchronized(lock) { paintAt(state, width, height, size.width.toFloat(), size.height.toFloat(), p, selected, brush, tool) }
-                            frame++
-                        }
-                    }
-                    .pointerInput(selected, tool, brush) {
-                        detectDragGestures { change, _ ->
-                            synchronized(lock) { paintAt(state, width, height, size.width.toFloat(), size.height.toFloat(), change.position, selected, brush, tool) }
-                            frame++
-                        }
-                    }
-            ) {
-                @Suppress("UNUSED_VARIABLE") val drawRevision = frame
-                synchronized(lock) {
-                    for (i in pixels.indices) {
-                        val id = state.materialIds[i]
-                        pixels[i] = if (id == 0) 0xFF111522.toInt() else registry[id]?.color ?: 0xFFFFFFFF.toInt()
-                    }
-                }
-                bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
-                drawIntoCanvas { canvas ->
-                    val dst = android.graphics.RectF(0f, 0f, size.width, size.height)
-                    canvas.nativeCanvas.drawBitmap(bitmap, null, dst, android.graphics.Paint().apply { isFilterBitmap = false })
-                }
-            }
+        Spacer(Modifier.height(12.dp))
+        Surface(Modifier.weight(1f).fillMaxWidth(), color = Color(0xFF111722),
+            shape = RoundedCornerShape(18.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF283344))) {
+            AndroidView(
+                factory = { context -> SandboxSurfaceView(context, state, registry, lock, revision).apply { setBrush(selected, brush, tool) } },
+                update = { it.setBrush(selected, brush, tool) },
+                modifier = Modifier.fillMaxSize().padding(5.dp)
+            )
         }
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("ВЫБРАНО", color = Color(0xFF8E93A8), style = MaterialTheme.typography.labelSmall)
-                Text(selectedMaterial.name, color = Color(selectedMaterial.color), style = MaterialTheme.typography.titleMedium)
+                Text("МАТЕРИАЛ", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B93A4))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(12.dp).background(Color(selectedMaterial.color), RoundedCornerShape(4.dp)))
+                    Spacer(Modifier.width(8.dp))
+                    Text(selectedMaterial.name, color = Color(0xFFF0F2F7), style = MaterialTheme.typography.titleMedium)
+                }
             }
-            FilledTonalButton(onClick = { showMaterials = true }) {
-                Text("Все материалы · ${allMaterials.size}")
-            }
+            FilledTonalButton(onClick = { showMaterials = true }) { Text("Материалы · ${allMaterials.size}") }
         }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = tool == "Кисть", onClick = { tool = "Кисть" }, label = { Text("Кисть") })
-            FilterChip(selected = tool == "Ластик", onClick = { tool = "Ластик" }, label = { Text("Ластик") })
-            Text("Размер", color = Color(0xFF9CA1B2), style = MaterialTheme.typography.labelSmall)
-            Slider(value = brush.toFloat(), onValueChange = { brush = it.toInt().coerceIn(1, 14) }, valueRange = 1f..14f, modifier = Modifier.weight(1f))
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically) {
+            FilterChip(selected = tool == PaintTool.BRUSH, onClick = { tool = PaintTool.BRUSH }, label = { Text("Кисть") })
+            FilterChip(selected = tool == PaintTool.ERASER, onClick = { tool = PaintTool.ERASER }, label = { Text("Ластик") })
+            Spacer(Modifier.weight(1f))
+            Text("Размер: $brush", color = Color(0xFFB8C0CE), style = MaterialTheme.typography.labelMedium)
         }
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("Скорость", color = Color(0xFF9CA1B2), style = MaterialTheme.typography.labelSmall)
-            Slider(value = speed, onValueChange = { speed = it }, valueRange = 1f..5f, steps = 3, modifier = Modifier.weight(1f))
-            Text("${speed.toInt()}×", color = Color.White)
+        Slider(value = brush.toFloat(), onValueChange = { brush = it.toInt().coerceIn(1, 14) },
+            valueRange = 1f..14f, modifier = Modifier.height(34.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Скорость", color = Color(0xFFB8C0CE), style = MaterialTheme.typography.labelMedium)
+            Slider(value = speed.toFloat(), onValueChange = { speed = it.toInt().coerceIn(1, 5) },
+                valueRange = 1f..5f, steps = 3, modifier = Modifier.weight(1f))
+            Text("${speed}×", color = Color.White, style = MaterialTheme.typography.labelMedium)
         }
-        Text("Касайся поля, чтобы добавлять материал", color = Color(0xFF62697E), style = MaterialTheme.typography.labelSmall)
+        Text("Два пальца — масштаб · один палец — рисование", color = Color(0xFF697487),
+            style = MaterialTheme.typography.labelSmall)
     }
 
     if (showMaterials) {
-        ModalBottomSheet(
-            onDismissRequest = { showMaterials = false },
-            containerColor = Color(0xFF151722),
-            contentColor = Color.White
-        ) {
+        ModalBottomSheet(onDismissRequest = { showMaterials = false },
+            containerColor = Color(0xFF151B25), contentColor = Color.White) {
             Column(Modifier.fillMaxWidth().fillMaxHeight(0.82f).padding(horizontal = 16.dp)) {
-                Text("Каталог материалов", style = MaterialTheme.typography.titleLarge)
-                TextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp),
-                    placeholder = { Text("Поиск материала") },
-                    singleLine = true
-                )
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Материалы", style = MaterialTheme.typography.titleLarge)
+                OutlinedTextField(value = search, onValueChange = { search = it },
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    placeholder = { Text("Найти материал") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = phaseFilter == null, onClick = { phaseFilter = null }, label = { Text("Все") })
-                    FilterChip(selected = phaseFilter == MaterialPhase.POWDER, onClick = { phaseFilter = MaterialPhase.POWDER }, label = { Text("Сыпучие") })
+                    FilterChip(selected = phaseFilter == MaterialPhase.POWDER, onClick = { phaseFilter = MaterialPhase.POWDER }, label = { Text("Порошки") })
                     FilterChip(selected = phaseFilter == MaterialPhase.LIQUID, onClick = { phaseFilter = MaterialPhase.LIQUID }, label = { Text("Жидкости") })
                     FilterChip(selected = phaseFilter == MaterialPhase.SOLID, onClick = { phaseFilter = MaterialPhase.SOLID }, label = { Text("Твёрдые") })
                     FilterChip(selected = phaseFilter == MaterialPhase.GAS, onClick = { phaseFilter = MaterialPhase.GAS }, label = { Text("Газы") })
-                    FilterChip(selected = phaseFilter == MaterialPhase.ENERGY, onClick = { phaseFilter = MaterialPhase.ENERGY }, label = { Text("Энергия") })
                 }
-                Text("${visibleMaterials.size} материалов", color = Color(0xFF9CA1B2), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(vertical = 8.dp))
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(visibleMaterials, key = { it.id }) { material ->
-                        FilterChip(
-                            selected = selected == material.id,
-                            onClick = {
-                                selected = material.id
-                                tool = "Кисть"
-                                showMaterials = false
-                            },
-                            label = { Text(material.name, maxLines = 1) },
-                            leadingIcon = {
-                                Box(Modifier.size(11.dp).background(Color(material.color), RoundedCornerShape(50)))
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                Text("${visibleMaterials.size} найдено", color = Color(0xFF8B93A4),
+                    style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(vertical = 8.dp))
+                androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(visibleMaterials.size) { index ->
+                        val material = visibleMaterials[index]
+                        Surface(onClick = {
+                            selected = material.id; tool = PaintTool.BRUSH; showMaterials = false
+                        }, color = if (selected == material.id) Color(0xFF29364A) else Color(0xFF1B222E),
+                            shape = RoundedCornerShape(12.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(18.dp).background(Color(material.color), RoundedCornerShape(5.dp)))
+                                Spacer(Modifier.width(12.dp))
+                                Text(material.name, modifier = Modifier.weight(1f), color = Color.White)
+                                Text(material.phase.name.lowercase(), color = Color(0xFF9AA6B8),
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
                     }
                 }
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(24.dp))
             }
         }
-    }
-}
-
-@Composable
-private fun ControlButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    FilledTonalButton(onClick = onClick, modifier = modifier.height(44.dp), shape = RoundedCornerShape(12.dp)) {
-        Text(label)
-    }
-}
-
-private fun paintAt(
-    state: MaterialState, width: Int, height: Int, viewW: Float, viewH: Float,
-    p: Offset, material: Int, radius: Int, tool: String
-) {
-    val cx = (p.x / viewW * width).toInt().coerceIn(0, width - 1)
-    val cy = (p.y / viewH * height).toInt().coerceIn(0, height - 1)
-    val id = if (tool == "Ластик") 0 else material
-    for (dy in -radius..radius) for (dx in -radius..radius) {
-        if (dx * dx + dy * dy > radius * radius) continue
-        val x = cx + dx; val y = cy + dy
-        if (x in 0 until width && y in 0 until height) state.set(x, y, id)
     }
 }

@@ -3,75 +3,78 @@ package dev.thebox.core
 import kotlin.random.Random
 
 class PhysicsEngine(private val registry: MaterialRegistry, private val random: Random = Random.Default) {
+    private val definitions = registry.all()
+    private val phase = IntArray((definitions.maxOfOrNull { it.id } ?: 0) + 1)
+    private val density = FloatArray(phase.size)
+    init {
+        definitions.forEach { phase[it.id] = it.phase.ordinal; density[it.id] = it.density }
+    }
+
     fun step(state: MaterialState) {
-        for (y in state.height - 2 downTo 0) {
+        val w = state.width
+        val h = state.height
+        for (y in h - 2 downTo 0) {
             val leftFirst = random.nextBoolean()
-            for (n in 0 until state.width) {
-                val x = if (leftFirst) n else state.width - 1 - n
-                val i = y * state.width + x
-                val material = registry[state.materialIds[i]] ?: continue
-                when (material.phase) {
-                    MaterialPhase.POWDER -> moveFalling(state, x, y, material, diagonal = true)
-                    MaterialPhase.LIQUID -> moveLiquid(state, x, y, material)
-                    else -> Unit
+            for (n in 0 until w) {
+                val x = if (leftFirst) n else w - 1 - n
+                val i = y * w + x
+                val id = state.materialIds[i]
+                if (id <= 0 || id >= phase.size) continue
+                when (phase[id]) {
+                    MaterialPhase.POWDER.ordinal -> moveFalling(state, x, y, id)
+                    MaterialPhase.LIQUID.ordinal -> moveLiquid(state, x, y, id)
                 }
             }
         }
-        for (y in 1 until state.height) {
+        for (y in 1 until h) {
             val leftFirst = random.nextBoolean()
-            for (n in 0 until state.width) {
-                val x = if (leftFirst) n else state.width - 1 - n
-                val i = y * state.width + x
-                if (registry[state.materialIds[i]]?.phase != MaterialPhase.GAS) continue
-                val dx = if (random.nextBoolean()) 1 else -1
-                val nx = (x + dx).coerceIn(0, state.width - 1)
-                val above = state.index(nx, y - 1)
-                if (state.materialIds[above] == 0) state.swap(i, above)
+            for (n in 0 until w) {
+                val x = if (leftFirst) n else w - 1 - n
+                val i = y * w + x
+                val id = state.materialIds[i]
+                if (id <= 0 || id >= phase.size || phase[id] != MaterialPhase.GAS.ordinal) continue
+                val nx = (x + if (random.nextBoolean()) 1 else -1).coerceIn(0, w - 1)
+                val target = (y - 1) * w + nx
+                if (state.materialIds[target] == 0) state.swap(i, target)
                 else {
-                    val straight = state.index(x, y - 1)
+                    val straight = (y - 1) * w + x
                     if (state.materialIds[straight] == 0) state.swap(i, straight)
                 }
             }
         }
     }
 
-    private fun moveFalling(s: MaterialState, x: Int, y: Int, m: MaterialDefinition, diagonal: Boolean) {
-        val from = s.index(x, y)
-        val below = s.index(x, y + 1)
-        if (canDisplace(s, below, m)) { s.swap(from, below); return }
-        if (!diagonal) return
+    private fun moveFalling(s: MaterialState, x: Int, y: Int, id: Int) {
+        val from = y * s.width + x
+        val below = from + s.width
+        if (canDisplace(s.materialIds[below], id)) { s.swap(from, below); return }
         val first = if (random.nextBoolean()) -1 else 1
-        val nx1 = x + first
-        if (nx1 in 0 until s.width && canDisplace(s, s.index(nx1, y + 1), m)) {
-            s.swap(from, s.index(nx1, y + 1)); return
+        val x1 = x + first
+        if (x1 in 0 until s.width && canDisplace(s.materialIds[below + first], id)) {
+            s.swap(from, below + first); return
         }
-        val nx2 = x - first
-        if (nx2 in 0 until s.width && canDisplace(s, s.index(nx2, y + 1), m)) {
-            s.swap(from, s.index(nx2, y + 1))
-        }
+        val x2 = x - first
+        if (x2 in 0 until s.width && canDisplace(s.materialIds[below - first], id))
+            s.swap(from, below - first)
     }
 
-    private fun moveLiquid(s: MaterialState, x: Int, y: Int, m: MaterialDefinition) {
-        val from = s.index(x, y)
-        moveFalling(s, x, y, m, diagonal = true)
-        if (s.materialIds[from] != m.id) return
-        // Viscous liquids spread less often than water-like liquids.
-        if (random.nextFloat() < m.viscosity * 0.8f) return
-        val first = if (random.nextBoolean()) -1 else 1
-        val nx1 = x + first
-        if (nx1 in 0 until s.width && canDisplace(s, s.index(nx1, y), m)) {
-            s.swap(from, s.index(nx1, y)); return
+    private fun moveLiquid(s: MaterialState, x: Int, y: Int, id: Int) {
+        val from = y * s.width + x
+        moveFalling(s, x, y, id)
+        if (s.materialIds[from] != id) return
+        val material = registry[id] ?: return
+        if (random.nextFloat() < material.viscosity * 0.8f) return
+        val direction = if (random.nextBoolean()) -1 else 1
+        if (x + direction in 0 until s.width && canDisplace(s.materialIds[from + direction], id)) {
+            s.swap(from, from + direction); return
         }
-        val nx2 = x - first
-        if (nx2 in 0 until s.width && canDisplace(s, s.index(nx2, y), m)) {
-            s.swap(from, s.index(nx2, y))
-        }
+        if (x - direction in 0 until s.width && canDisplace(s.materialIds[from - direction], id))
+            s.swap(from, from - direction)
     }
 
-    private fun canDisplace(s: MaterialState, target: Int, mover: MaterialDefinition): Boolean {
-        val id = s.materialIds[target]
-        if (id == 0) return true
-        val other = registry[id] ?: return false
-        return other.phase == MaterialPhase.LIQUID && mover.density > other.density
+    private fun canDisplace(targetId: Int, moverId: Int): Boolean {
+        if (targetId == 0) return true
+        if (targetId !in phase.indices) return false
+        return phase[targetId] == MaterialPhase.LIQUID.ordinal && density[moverId] > density[targetId]
     }
 }

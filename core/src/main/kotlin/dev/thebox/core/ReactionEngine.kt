@@ -14,22 +14,22 @@ class ReactionEngine(
     private val fireLifetimeTicks: Int = 18
 ) {
     fun step(state: MaterialState) {
-        for (y in 0 until state.height) for (x in 0 until state.width) {
-            val i = y * state.width + x
+        val w = state.width
+        for (y in 0 until state.height) for (x in 0 until w) {
+            val i = y * w + x
             when (state.materialIds[i]) {
                 waterId -> {
-                    if (state.temperatures[i] >= evaporationTemperature && registry[steamId] != null) {
+                    if (state.temperatures[i] >= evaporationTemperature && registry[steamId] != null)
                         state.materialIds[i] = steamId
-                    } else if (state.temperatures[i] <= 0f && registry[iceId] != null) {
+                    else if (state.temperatures[i] <= 0f && registry[iceId] != null)
                         state.materialIds[i] = iceId
-                    }
                 }
                 steamId -> if (state.temperatures[i] < 92f) state.materialIds[i] = waterId
                 iceId -> if (state.temperatures[i] > 0f) state.materialIds[i] = waterId
                 fireId -> {
                     state.ages[i]++
                     heatNeighbours(state, x, y)
-                    if (hasAdjacentWater(state, x, y)) {
+                    if (hasAdjacent(state, x, y, waterId)) {
                         state.materialIds[i] = steamId
                         state.temperatures[i] = max(state.temperatures[i], 100f)
                         state.ages[i] = 0
@@ -41,7 +41,7 @@ class ReactionEngine(
                 else -> {
                     val material = registry[state.materialIds[i]] ?: continue
                     if (material.flammable &&
-                        (state.temperatures[i] >= material.ignitionTemperature || hasAdjacentFire(state, x, y))) {
+                        (state.temperatures[i] >= material.ignitionTemperature || hasAdjacent(state, x, y, fireId))) {
                         state.materialIds[i] = fireId
                         state.temperatures[i] = max(state.temperatures[i], material.ignitionTemperature + 180f)
                         state.ages[i] = 0
@@ -51,22 +51,24 @@ class ReactionEngine(
         }
     }
 
-    private fun hasAdjacentFire(s: MaterialState, x: Int, y: Int): Boolean =
-        adjacentIndices(s, x, y).any { s.materialIds[it] == fireId }
-
-    private fun hasAdjacentWater(s: MaterialState, x: Int, y: Int): Boolean =
-        adjacentIndices(s, x, y).any { s.materialIds[it] == waterId }
-
-    private fun heatNeighbours(s: MaterialState, x: Int, y: Int) {
-        adjacentIndices(s, x, y).forEach { i ->
-            if (s.materialIds[i] != 0) s.temperatures[i] = max(s.temperatures[i], 20f) + 8f
-        }
+    private fun hasAdjacent(s: MaterialState, x: Int, y: Int, id: Int): Boolean {
+        val w = s.width
+        if (x > 0 && s.materialIds[y * w + x - 1] == id) return true
+        if (x + 1 < w && s.materialIds[y * w + x + 1] == id) return true
+        if (y > 0 && s.materialIds[(y - 1) * w + x] == id) return true
+        if (y + 1 < s.height && s.materialIds[(y + 1) * w + x] == id) return true
+        return false
     }
 
-    private fun adjacentIndices(s: MaterialState, x: Int, y: Int): List<Int> = buildList(4) {
-        if (x > 0) add(s.index(x - 1, y))
-        if (x + 1 < s.width) add(s.index(x + 1, y))
-        if (y > 0) add(s.index(x, y - 1))
-        if (y + 1 < s.height) add(s.index(x, y + 1))
+    private fun heatNeighbours(s: MaterialState, x: Int, y: Int) {
+        val w = s.width
+        if (x > 0) heat(s, y * w + x - 1)
+        if (x + 1 < w) heat(s, y * w + x + 1)
+        if (y > 0) heat(s, (y - 1) * w + x)
+        if (y + 1 < s.height) heat(s, (y + 1) * w + x)
+    }
+
+    private fun heat(s: MaterialState, i: Int) {
+        if (s.materialIds[i] != 0) s.temperatures[i] = max(s.temperatures[i], 20f) + 8f
     }
 }
