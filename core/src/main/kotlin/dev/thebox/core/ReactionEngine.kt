@@ -13,6 +13,19 @@ class ReactionEngine(
     private val evaporationTemperature: Float = 100f,
     private val fireLifetimeTicks: Int = 18
 ) {
+    private val materialDefinitions = registry.all()
+    private val flammable = BooleanArray((materialDefinitions.maxOfOrNull { it.id } ?: 0) + 1)
+    private val ignition = FloatArray(flammable.size) { Float.POSITIVE_INFINITY }
+    private val heatCapacity = FloatArray(flammable.size) { 1f }
+
+    init {
+        materialDefinitions.forEach { material ->
+            flammable[material.id] = material.flammable
+            ignition[material.id] = material.ignitionTemperature
+            heatCapacity[material.id] = material.heatCapacity
+        }
+    }
+
     fun step(state: MaterialState) {
         val w = state.width
         for (y in 0 until state.height) for (x in 0 until w) {
