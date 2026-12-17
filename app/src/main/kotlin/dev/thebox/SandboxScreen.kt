@@ -216,40 +216,46 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
             )
         }
 
-        Spacer(Modifier.height(7.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Surface(
-                onClick = { showMaterials = true },
-                color = Color(0xFF1B2431),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(20.dp).background(Color(selectedMaterial.color), RoundedCornerShape(5.dp)))
-                    Spacer(Modifier.width(9.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(selectedMaterial.name, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                        Text("Материалы · ${allMaterials.size}", color = Color(0xFF8B93A4), style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.height(6.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                SandboxToolTile("Материалы", "▦", showMaterials, Modifier.weight(1f)) { showMaterials = true }
+                SandboxToolTile(if (playing) "Пауза" else "Пуск", if (playing) "Ⅱ" else "▶", false, Modifier.weight(1f)) { playing = !playing }
+                SandboxToolTile("Шаг", "›", false, Modifier.weight(1f)) {
+                    playing = false
+                    synchronized(lock) { physics.step(state); mixing.step(state); thermal.step(state); reactions.step(state) }
+                    revision.incrementAndGet()
+                }
+                SandboxToolTile("Очистить", "⌫", false, Modifier.weight(1f)) {
+                    playing = false
+                    synchronized(lock) { state.clear() }
+                    revision.incrementAndGet()
+                }
+                SandboxToolTile("Импорт", "⇩", false, Modifier.weight(1f)) { importLauncher.launch(arrayOf("*/*")) }
+                SandboxToolTile("Экспорт", "⇧", false, Modifier.weight(1f)) { exportLauncher.launch("TheBox-scene.fsbox") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf(2 to "Песок", 3 to "Вода", 1 to "Камень", 6 to "Огонь", 55 to "Лёд", 88 to "Дым").forEach { (id, label) ->
+                    val material = registry[id]
+                    SandboxToolTile(label, "●", selected == id, Modifier.weight(1f),
+                        swatch = material?.color?.let { Color(it) }) {
+                        selected = id
+                        tool = PaintTool.BRUSH
                     }
-                    Text("⌄", color = Color(0xFFB8C5D8))
                 }
             }
-            Spacer(Modifier.width(7.dp))
-            FilterChip(selected = tool == PaintTool.BRUSH, onClick = { tool = PaintTool.BRUSH },
-                label = { Text("Кисть") }, modifier = Modifier.height(40.dp))
-            Spacer(Modifier.width(4.dp))
-            FilterChip(selected = tool == PaintTool.ERASER, onClick = { tool = PaintTool.ERASER },
-                label = { Text("Ластик") }, modifier = Modifier.height(40.dp))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text("Размер", color = Color(0xFF9AA6B8), style = MaterialTheme.typography.labelSmall)
-            Slider(value = brush.toFloat(), onValueChange = { brush = it.toInt().coerceIn(1, 14) },
-                valueRange = 1f..14f, modifier = Modifier.weight(1f).height(34.dp))
-            Text("$brush", color = Color.White, style = MaterialTheme.typography.labelSmall)
-            Spacer(Modifier.width(8.dp))
-            Text("×$speed", color = Color(0xFFB8C0CE), style = MaterialTheme.typography.labelSmall)
-            Slider(value = speed.toFloat(), onValueChange = { speed = it.toInt().coerceIn(1, 5) },
-                valueRange = 1f..5f, steps = 3, modifier = Modifier.width(92.dp).height(34.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                SandboxToolTile("Кисть", "✎", tool == PaintTool.BRUSH, Modifier.weight(1f)) { tool = PaintTool.BRUSH }
+                SandboxToolTile("Ластик", "⌁", tool == PaintTool.ERASER, Modifier.weight(1f)) { tool = PaintTool.ERASER }
+                SandboxToolTile("−", "−", false, Modifier.weight(0.7f)) { brush = (brush - 1).coerceAtLeast(1) }
+                SandboxToolTile("Размер $brush", "●", false, Modifier.weight(1.4f)) { brush = if (brush >= 14) 1 else brush + 1 }
+                SandboxToolTile("+", "+", false, Modifier.weight(0.7f)) { brush = (brush + 1).coerceAtMost(14) }
+                SandboxToolTile("Проекты", "▤", false, Modifier.weight(1f)) {
+                    projectFiles.clear()
+                    projectFiles.addAll(SceneProjectStore.list(context))
+                    showProjects = true
+                }
+            }
         }
     }
 
@@ -367,6 +373,38 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
                 }
                 Spacer(Modifier.height(24.dp))
             }
+        }
+    }
+}
+
+
+@Composable
+private fun SandboxToolTile(
+    label: String,
+    glyph: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    swatch: Color? = null,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(54.dp),
+        color = if (selected) Color(0xFF39445D) else Color(0xFF1B222E),
+        contentColor = Color(0xFFF0F1F6),
+        shape = RoundedCornerShape(9.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (selected) Color(0xFF9B8CFF) else Color(0xFF303746)
+        )
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxSize().padding(horizontal = 2.dp)
+        ) {
+            Text(glyph, color = swatch ?: Color(0xFFE7E8EF), style = MaterialTheme.typography.titleMedium)
+            Text(label, color = Color(0xFFCFD3DE), style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
     }
 }
