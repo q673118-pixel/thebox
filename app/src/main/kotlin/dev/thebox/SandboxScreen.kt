@@ -5,6 +5,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
+import dev.thebox.core.FsboxCodec
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -22,6 +27,7 @@ import java.util.concurrent.atomic.AtomicLong
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SandboxScreen() {
+    val context = LocalContext.current
     val width = 144
     val height = 224
     val state = remember { MaterialState(width, height, 50_000) }
@@ -44,6 +50,33 @@ fun SandboxScreen() {
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     val allMaterials = remember(registry) { registry.all() }
     val selectedMaterial = registry[selected] ?: registry.require(2)
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) runCatching {
+            val bytes = synchronized(lock) { FsboxCodec.encode(state) }
+            context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                ?: error("Не удалось открыть файл")
+            Toast.makeText(context, "Сцена экспортирована", Toast.LENGTH_SHORT).show()
+        }.onFailure { Toast.makeText(context, "Ошибка экспорта: ${it.message}", Toast.LENGTH_LONG).show() }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runCatching {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: error("Не удалось прочитать файл")
+            val loaded = FsboxCodec.decode(bytes, 50_000)
+            require(loaded.width == state.width && loaded.height == state.height) {
+                "Размер сцены должен быть ${state.width}×${state.height}"
+            }
+            synchronized(lock) {
+                loaded.materialIds.copyInto(state.materialIds)
+                loaded.temperatures.copyInto(state.temperatures)
+                loaded.ages.copyInto(state.ages)
+            }
+            revision.incrementAndGet()
+            Toast.makeText(context, "Сцена импортирована", Toast.LENGTH_SHORT).show()
+        }.onFailure { Toast.makeText(context, "Ошибка импорта: ${it.message}", Toast.LENGTH_LONG).show() }
+    }
+
     val visibleMaterials = remember(allMaterials, search, phaseFilter) {
         allMaterials.filter {
             (phaseFilter == null || it.phase == phaseFilter) &&
@@ -116,8 +149,8 @@ fun SandboxScreen() {
             shape = RoundedCornerShape(18.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF283344))) {
             AndroidView(
-                factory = { context -> SandboxSurfaceView(context, state, registry, lock, revision).apply { setBrush(selected, brush, tool) } },
-                update = { it.setBrush(selected, brush, tool) },
+                factory = { viewContext -> SandboxSurfaceView(viewContext, state, registry, lock, revision).apply { setBrush(selected, brush, tool); setAnimating(playing && foreground) } },
+                update = { it.setBrush(selected, brush, tool); it.setAnimating(playing && foreground) },
                 modifier = Modifier.fillMaxSize().padding(5.dp)
             )
         }
@@ -134,6 +167,10 @@ fun SandboxScreen() {
             FilledTonalButton(onClick = { showMaterials = true }) { Text("Материалы · ${allMaterials.size}") }
         }
         Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { exportLauncher.launch("TheBox-scene.fsbox") }, modifier = Modifier.weight(1f)) { Text("Экспорт .fsbox") }
+            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/octet-stream", "application/*")) }, modifier = Modifier.weight(1f)) { Text("Импорт .fsbox") }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically) {
             FilterChip(selected = tool == PaintTool.BRUSH, onClick = { tool = PaintTool.BRUSH }, label = { Text("Кисть") })

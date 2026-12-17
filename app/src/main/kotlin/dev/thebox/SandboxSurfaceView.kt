@@ -27,6 +27,10 @@ class SandboxSurfaceView(
     private val bitmap = Bitmap.createBitmap(state.width, state.height, Bitmap.Config.ARGB_8888)
     private val pixels = IntArray(state.size)
     private val paint = Paint().apply { isFilterBitmap = false; isDither = false }
+    private val colorById = IntArray((registry.all().maxOfOrNull { it.id } ?: 0) + 1).also { colors ->
+        registry.all().forEach { if (it.id in colors.indices) colors[it.id] = it.color }
+    }
+    @Volatile private var animating = true
     private val destination = RectF()
     private var bitmapRevision = Long.MIN_VALUE
     private var materialId = 2
@@ -43,6 +47,13 @@ class SandboxSurfaceView(
 
     init { isClickable = true }
 
+    fun setAnimating(enabled: Boolean) {
+        if (animating != enabled) {
+            animating = enabled
+            if (enabled) postInvalidateOnAnimation()
+        }
+    }
+
     fun setBrush(id: Int, radius: Int, selectedTool: PaintTool) {
         materialId = id
         brushRadius = radius.coerceIn(1, 14)
@@ -58,7 +69,7 @@ class SandboxSurfaceView(
                 for (i in pixels.indices) {
                     val id = state.materialIds[i]
                     pixels[i] = if (id == 0) 0xFF111722.toInt()
-                        else registry[id]?.color ?: 0xFFFFFFFF.toInt()
+                        else if (id in colorById.indices && colorById[id] != 0) colorById[id] else 0xFFFFFFFF.toInt()
                 }
                 bitmap.setPixels(pixels, 0, state.width, 0, 0, state.width, state.height)
                 bitmapRevision = currentRevision
@@ -75,7 +86,7 @@ class SandboxSurfaceView(
         offsetY = offsetY.coerceIn(min(0f, height - drawH), max(0f, height - drawH))
         destination.set(offsetX, offsetY, offsetX + drawW, offsetY + drawH)
         canvas.drawBitmap(bitmap, null, destination, paint)
-        postInvalidateDelayed(33)
+        if (animating) postInvalidateDelayed(33)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {

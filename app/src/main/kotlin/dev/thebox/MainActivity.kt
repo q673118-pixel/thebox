@@ -3,15 +3,43 @@ package dev.thebox
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { TheBoxTheme { SandboxScreen() } }
+        setContent { TheBoxTheme { TheBoxRoot() } }
+    }
+}
+
+@Composable
+private fun TheBoxRoot() {
+    var opened by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    if (opened) {
+        SandboxScreen()
+    } else {
+        StartMenu(
+            onNew = { opened = true },
+            onContinue = { opened = true },
+            onSettings = { showSettings = true }
+        )
+    }
+    if (showSettings) {
+        AlertDialog(
+            onDismissRequest = { showSettings = false },
+            title = { Text("Настройки") },
+            text = { Text("Оптимизация и параметры симуляции настраиваются внутри сцены. Дополнительные параметры будут добавлены отдельным обновлением.") },
+            confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Закрыть") } }
+        )
     }
 }
 
@@ -27,4 +55,37 @@ private fun TheBoxTheme(content: @Composable () -> Unit) {
         ),
         content = content
     )
+}
+
+@Composable
+private fun StartMenu(onNew: () -> Unit, onContinue: () -> Unit, onSettings: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFF0B0D12)).padding(24.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("THEBOX", color = Color.White, style = MaterialTheme.typography.displaySmall)
+        Text("PHYSICS SANDBOX", color = Color(0xFF8B93A4), style = MaterialTheme.typography.labelMedium)
+        Spacer(Modifier.height(42.dp))
+        Surface(
+            modifier = Modifier.fillMaxWidth().height(190.dp),
+            color = Color(0xFF151D2A),
+            shape = RoundedCornerShape(26.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text("170 MATERIALS  ·  SANDBOX", color = Color(0xFFB9C5D8),
+                    style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        Spacer(Modifier.height(28.dp))
+        Button(onClick = onNew, modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(16.dp)) { Text("Новая симуляция") }
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = onContinue, modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(16.dp)) { Text("Продолжить") }
+        Spacer(Modifier.height(10.dp))
+        TextButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) { Text("Настройки") }
+        Spacer(Modifier.height(30.dp))
+        Text("TheBox · версия 0.4", color = Color(0xFF697487),
+            style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterHorizontally))
+    }
 }

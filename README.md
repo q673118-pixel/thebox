@@ -1,25 +1,22 @@
 # TheBox
 
-Android falling-sand physics sandbox. Kotlin core + Jetpack Compose UI.
+Android falling-sand sandbox built with Kotlin, Jetpack Compose and a compact grid simulation core.
 
-## Current repository state
+## Build
+- Android minSdk 29, Java 17.
+- `gradle :core:test`
+- `gradle :app:assembleDebug`
+- `gradle :app:assembleRelease` (R8 + resource shrinking enabled).
 
-This is an early, build-in-progress prototype. The Android application module, first interactive sandbox screen, core simulation module, adaptive launcher icon, and GitHub Actions workflow have been added.
+## Current implementation
+- 170 catalog entries with phase, density, thermal and flammability parameters.
+- Grid-based powder/liquid/gas movement, heat exchange, phase changes and starter combustion.
+- Touch painting, eraser, brush radius, pause, single-step, clear and speed controls.
+- Versioned `.fsbox` binary scene codec with Deflate compression and CRC32 integrity check.
+- GitHub Actions verifies core tests and builds Debug and minified Release APK artifacts.
 
-### Implemented in the current prototype
-- Portrait Android app (minSdk 29).
-- Grid-based material state.
-- Basic powder, liquid and gas movement.
-- Basic heat exchange and two starter reactions.
-- Touch painting, eraser, brush radius, pause, single-step, clear and simulation speed controls.
-- Adaptive launcher icon.
-
-### Not yet complete
-- The agreed 120-material catalogue and full reaction/phase-change system.
-- Advanced liquid mixing, dissolution, density stratification and pressure.
-- Zoom/pan, selection, fill, undo/redo and visualization modes.
-- Dedicated simulation thread and profiling on low-end devices.
-- Save/import/export.
-- Verified successful CI run and installable APK.
-
-Do not treat the current prototype as a finished release. The next milestone is a green Android CI build, then the full material catalogue and simulation/rendering validation.
+## Known limitations
+- Material entries do not all have unique chemical reaction networks; reaction coverage is incremental.
+- The simulation is a game model, not a real chemistry simulator.
+- Full chunk-based incremental rendering, advanced selection/undo, visualization overlays and device profiling remain future work.
+- CI Release APK is debug-signed for install testing. It is not a Play Store production-signed release.

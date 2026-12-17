@@ -14,8 +14,8 @@ class CoreSimulationTest {
 
     @Test fun defaultCatalogContains120UniqueMaterials() {
         val all = MaterialRegistry.DEFAULT.all()
-        assertEquals(120, all.size)
-        assertEquals(120, all.map { it.id }.toSet().size)
+        assertEquals(170, all.size)
+        assertEquals(170, all.map { it.id }.toSet().size)
         assertTrue(all.any { it.phase == MaterialPhase.POWDER })
         assertTrue(all.any { it.phase == MaterialPhase.LIQUID })
         assertTrue(all.any { it.phase == MaterialPhase.GAS })
