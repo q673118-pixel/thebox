@@ -30,6 +30,25 @@ android {
         }
     }
 }
+
+val generatedArtegraResources = layout.buildDirectory.dir("generated/artegra-font/res")
+val unpackArtegraFont by tasks.registering {
+    val compressedFont = layout.projectDirectory.file("src/main/fontdata/artegra.ttf.gz")
+    inputs.file(compressedFont)
+    outputs.dir(generatedArtegraResources)
+    doLast {
+        val output = generatedArtegraResources.get()
+            .file("font/artegra_soft_global_bold_rounded.ttf").asFile
+        output.parentFile.mkdirs()
+        java.util.zip.GZIPInputStream(compressedFont.asFile.inputStream()).use { input ->
+            output.outputStream().use { stream -> input.copyTo(stream) }
+        }
+    }
+}
+
+android.sourceSets.getByName("main").res.srcDir(generatedArtegraResources)
+tasks.named("preBuild").configure { dependsOn(unpackArtegraFont) }
+
 dependencies {
     implementation(project(":core"))
     implementation(platform("androidx.compose:compose-bom:2026.04.01"))

@@ -14,6 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,6 +53,25 @@ private fun TheBoxRoot() {
 
 @Composable
 private fun TheBoxTheme(content: @Composable () -> Unit) {
+    val artegra = FontFamily(Font(R.font.artegra_soft_global_bold_rounded))
+    val base = Typography()
+    val roundedTypography = base.copy(
+        displayLarge = base.displayLarge.copy(fontFamily = artegra),
+        displayMedium = base.displayMedium.copy(fontFamily = artegra),
+        displaySmall = base.displaySmall.copy(fontFamily = artegra),
+        headlineLarge = base.headlineLarge.copy(fontFamily = artegra),
+        headlineMedium = base.headlineMedium.copy(fontFamily = artegra),
+        headlineSmall = base.headlineSmall.copy(fontFamily = artegra),
+        titleLarge = base.titleLarge.copy(fontFamily = artegra),
+        titleMedium = base.titleMedium.copy(fontFamily = artegra),
+        titleSmall = base.titleSmall.copy(fontFamily = artegra),
+        bodyLarge = base.bodyLarge.copy(fontFamily = artegra),
+        bodyMedium = base.bodyMedium.copy(fontFamily = artegra),
+        bodySmall = base.bodySmall.copy(fontFamily = artegra),
+        labelLarge = base.labelLarge.copy(fontFamily = artegra),
+        labelMedium = base.labelMedium.copy(fontFamily = artegra),
+        labelSmall = base.labelSmall.copy(fontFamily = artegra)
+    )
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Color(0xFF9B8CFF),
@@ -59,6 +80,7 @@ private fun TheBoxTheme(content: @Composable () -> Unit) {
             surface = Color(0xFF151722),
             onSurface = Color(0xFFE8E9F2)
         ),
+        typography = roundedTypography,
         content = content
     )
 }
