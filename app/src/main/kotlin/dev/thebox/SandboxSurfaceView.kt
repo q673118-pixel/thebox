@@ -62,18 +62,54 @@ class SandboxSurfaceView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        canvas.drawColor(0xFF8B7775.toInt())
+        canvas.drawColor(0xFF171A20.toInt())
         synchronized(stateLock) {
             val currentRevision = stateRevision.get()
             if (bitmapRevision != currentRevision) {
                 val ids = state.materialIds
+                val temperatures = state.temperatures
+                val ages = state.ages
                 for (i in ids.indices) {
                     val id = ids[i]
-                    pixels[i] = if (id == 0) 0xFF8B7775.toInt()
-                        else if (id in colorById.indices && colorById[id] != 0) colorById[id]
-                        else 0xFFFFFFFF.toInt()
+                    if (id == 0) {
+                        pixels[i] = 0xFF171A20.toInt()
+                        continue
+                    }
+                    val base = if (id in colorById.indices && colorById[id] != 0)
+                        colorById[id] else 0xFFFFFFFF.toInt()
+                    val x = i % state.width
+                    val y = i / state.width
+                    val grain = ((x * 17 + y * 31 + id * 13) xor ((x * y) shl 1)) and 15
+                    val frame = currentRevision.toInt()
+                    pixels[i] = when (id) {
+                        6 -> {
+                            val flicker = (grain + ages[i] * 7 + frame * 3) and 15
+                            when {
+                                flicker < 4 -> 0xFFFFF4A0.toInt()
+                                flicker < 9 -> 0xFFFFB52E.toInt()
+                                else -> 0xFFE95724.toInt()
+                            }
+                        }
+                        4 -> shade(base, 0.88f + (grain % 8) * 0.025f)
+                        88, 170 -> shade(base, 0.78f + (grain % 7) * 0.035f)
+                        3, 39, 48, 164 -> {
+                            val ripple = if (((x * 3 + y + frame) and 7) == 0) 1.18f else 0.96f
+                            shade(base, ripple)
+                        }
+                        else -> {
+                            val textured = shade(base, 0.91f + grain * 0.012f)
+                            val temp = temperatures[i]
+                            when {
+                                temp > 90f -> blend(textured, 0xFFFF642E.toInt(),
+                                    ((temp - 90f) / 900f).coerceIn(0f, 0.42f))
+                                temp < 0f -> blend(textured, 0xFF75BFFF.toInt(),
+                                    (-temp / 180f).coerceIn(0f, 0.28f))
+                                else -> textured
+                            }
+                        }
+                    }
                 }
-                // One bulk upload avoids hundreds of small JNI setPixels calls per frame.
+                // A single bulk upload keeps rendering inexpensive on low-memory phones.
                 bitmap.setPixels(pixels, 0, state.width, 0, 0, state.width, state.height)
                 bitmapRevision = currentRevision
             }
@@ -90,6 +126,23 @@ class SandboxSurfaceView(
         destination.set(offsetX, offsetY, offsetX + drawW, offsetY + drawH)
         canvas.drawBitmap(bitmap, null, destination, paint)
         if (animating) postInvalidateDelayed(33)
+    }
+
+    private fun shade(color: Int, factor: Float): Int {
+        val a = color ushr 24 and 0xFF
+        val r = ((color ushr 16 and 0xFF) * factor).toInt().coerceIn(0, 255)
+        val g = ((color ushr 8 and 0xFF) * factor).toInt().coerceIn(0, 255)
+        val b = ((color and 0xFF) * factor).toInt().coerceIn(0, 255)
+        return (a shl 24) or (r shl 16) or (g shl 8) or b
+    }
+
+    private fun blend(from: Int, to: Int, amount: Float): Int {
+        val t = amount.coerceIn(0f, 1f)
+        val a = 0xFF
+        val r = ((from ushr 16 and 0xFF) * (1f - t) + (to ushr 16 and 0xFF) * t).toInt()
+        val g = ((from ushr 8 and 0xFF) * (1f - t) + (to ushr 8 and 0xFF) * t).toInt()
+        val b = ((from and 0xFF) * (1f - t) + (to and 0xFF) * t).toInt()
+        return (a shl 24) or (r shl 16) or (g shl 8) or b
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -149,8 +202,7 @@ class SandboxSurfaceView(
         if (x !in 0 until state.width || y !in 0 until state.height) return
         val id = if (tool == PaintTool.ERASER) 0 else materialId
         synchronized(stateLock) {
-            // Brush value is an exact pixel width/height: size 1 paints exactly one cell.
-            // Even sizes are biased consistently to the upper-left of the pointer cell.
+            // Brush size is an exact cell width/height: size 1 paints exactly one cell.
             val startX = x - (brushRadius - 1) / 2
             val startY = y - (brushRadius - 1) / 2
             for (dy in 0 until brushRadius) for (dx in 0 until brushRadius) {
