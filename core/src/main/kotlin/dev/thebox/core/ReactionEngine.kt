@@ -89,7 +89,7 @@ class ReactionEngine(
                         // Ignition starts a sustained flame cell. The original fuel is
                         // consumed gradually by the flame lifetime rather than instantly.
                         state.materialIds[i] = fireId
-                        state.temperatures[i] = max(state.temperatures[i], 520f)
+                        state.temperatures[i] = max(state.temperatures[i], 800f)
                         state.ages[i] = 0
                     }
                 }
@@ -99,7 +99,7 @@ class ReactionEngine(
 
     private fun processFire(s: MaterialState, i: Int) {
         s.ages[i]++
-        s.temperatures[i] = max(s.temperatures[i], 520f)
+        s.temperatures[i] = max(s.temperatures[i], 800f)
         val x = i % s.width
         val y = i / s.width
 
@@ -131,7 +131,7 @@ class ReactionEngine(
                 s.temperatures[n] >= ignition[targetId] * 0.62f &&
                 random.nextFloat() < 0.42f) {
                 s.materialIds[n] = fireId
-                s.temperatures[n] = max(s.temperatures[n], 520f)
+                s.temperatures[n] = max(s.temperatures[n], 800f)
                 s.ages[n] = 0
             }
         }
