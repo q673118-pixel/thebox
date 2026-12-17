@@ -50,6 +50,7 @@ fun SandboxScreen() {
     var showMaterials by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var phaseFilter by remember { mutableStateOf<MaterialPhase?>(null) }
+    var specialFilter by remember { mutableStateOf<String?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     val allMaterials = remember(registry) { registry.all() }
@@ -81,9 +82,14 @@ fun SandboxScreen() {
         }.onFailure { Toast.makeText(context, "Ошибка импорта: ${it.message}", Toast.LENGTH_LONG).show() }
     }
 
-    val visibleMaterials = remember(allMaterials, search, phaseFilter) {
+    val visibleMaterials = remember(allMaterials, search, phaseFilter, specialFilter) {
         allMaterials.filter {
-            (phaseFilter == null || it.phase == phaseFilter) &&
+            val specialMatch = when (specialFilter) {
+                "Химия" -> it.id in 125..140 || it.id == 151 || it.id == 155
+                "Радиоактивные" -> it.id in 121..124
+                else -> true
+            }
+            specialMatch && (phaseFilter == null || it.phase == phaseFilter) &&
                 (search.isBlank() || it.name.contains(search, ignoreCase = true))
         }
     }
@@ -223,7 +229,9 @@ fun SandboxScreen() {
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                     placeholder = { Text("Найти материал") }, singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = phaseFilter == null, onClick = { phaseFilter = null }, label = { Text("Все") })
+                    FilterChip(selected = specialFilter == null && phaseFilter == null, onClick = { specialFilter = null; phaseFilter = null }, label = { Text("Все") })
+                    FilterChip(selected = specialFilter == "Химия", onClick = { specialFilter = if (specialFilter == "Химия") null else "Химия"; phaseFilter = null }, label = { Text("Химия") })
+                    FilterChip(selected = specialFilter == "Радиоактивные", onClick = { specialFilter = if (specialFilter == "Радиоактивные") null else "Радиоактивные"; phaseFilter = null }, label = { Text("Радиоактивные") })
                     FilterChip(selected = phaseFilter == MaterialPhase.POWDER, onClick = { phaseFilter = MaterialPhase.POWDER }, label = { Text("Порошки") })
                     FilterChip(selected = phaseFilter == MaterialPhase.LIQUID, onClick = { phaseFilter = MaterialPhase.LIQUID }, label = { Text("Жидкости") })
                     FilterChip(selected = phaseFilter == MaterialPhase.SOLID, onClick = { phaseFilter = MaterialPhase.SOLID }, label = { Text("Твёрдые") })
