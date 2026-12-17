@@ -68,6 +68,22 @@ class CoreSimulationTest {
         assertTrue(s.temperatures[1] > 20f)
     }
 
+    @Test fun fireEventuallyLeavesAshAndSmoke() {
+        val s = MaterialState(3, 3)
+        s.set(1, 1, 6)
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT)
+        repeat(60) { engine.step(s) }
+        assertTrue(s.materialAt(1, 1) != 6)
+        assertEquals(8, s.materialAt(1, 1))
+        assertTrue((0 until s.size).any { s.materialIds[it] == 88 })
+    }
+
+    @Test fun oilIsMarkedAsCombustible() {
+        val oil = MaterialRegistry.DEFAULT.require(31)
+        assertTrue(oil.flammable)
+        assertTrue(oil.ignitionTemperature.isFinite())
+    }
+
     @Test fun waterExtinguishesAdjacentFireIntoSteamAndSmoke() {
         val s = MaterialState(2, 1)
         s.set(0, 0, 6)
