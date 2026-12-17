@@ -162,9 +162,13 @@ class SandboxSurfaceView(
         if (x !in 0 until state.width || y !in 0 until state.height) return
         val id = if (tool == PaintTool.ERASER) 0 else materialId
         synchronized(stateLock) {
-            for (dy in -brushRadius..brushRadius) for (dx in -brushRadius..brushRadius) {
-                if (dx * dx + dy * dy > brushRadius * brushRadius) continue
-                val cx = x + dx; val cy = y + dy
+            // Brush value is an exact pixel width/height: size 1 paints exactly one cell.
+            // Even sizes are biased consistently to the upper-left of the pointer cell.
+            val startX = x - (brushRadius - 1) / 2
+            val startY = y - (brushRadius - 1) / 2
+            for (dy in 0 until brushRadius) for (dx in 0 until brushRadius) {
+                val cx = startX + dx
+                val cy = startY + dy
                 if (cx in 0 until state.width && cy in 0 until state.height) state.set(cx, cy, id)
             }
             stateRevision.incrementAndGet()
