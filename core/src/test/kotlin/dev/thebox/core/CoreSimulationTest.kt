@@ -56,7 +56,8 @@ class CoreSimulationTest {
         val s = MaterialState(3, 1)
         s.set(0, 0, 6); s.set(1, 0, 5)
         ReactionEngine(MaterialRegistry.DEFAULT).step(s)
-        assertEquals(6, s.materialAt(1, 0))
+        assertEquals(5, s.materialAt(1, 0))
+        assertTrue(s.temperatures[1] > 20f)
     }
 
     @Test fun paintedFireActsAsAHeatSource() {
@@ -74,8 +75,27 @@ class CoreSimulationTest {
         val engine = ReactionEngine(MaterialRegistry.DEFAULT)
         repeat(60) { engine.step(s) }
         assertTrue(s.materialAt(1, 1) != 6)
-        assertEquals(8, s.materialAt(1, 1))
+        assertEquals(88, s.materialAt(1, 1))
         assertTrue((0 until s.size).any { s.materialIds[it] == 88 })
+    }
+
+    @Test fun heatedFuelBurnsGraduallyAndLeavesAsh() {
+        val s = MaterialState(5, 5)
+        s.set(2, 2, 5, 900f)
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT, random = Random(4))
+        repeat(54) { engine.step(s) }
+        assertEquals(8, s.materialAt(2, 2))
+        assertTrue(s.temperatures[s.index(2, 2)] > 20f)
+    }
+
+    @Test fun fireHeatsFuelBeforeItIsConsumed() {
+        val s = MaterialState(3, 1)
+        s.set(0, 0, 6)
+        s.set(1, 0, 5)
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT)
+        repeat(4) { engine.step(s) }
+        assertEquals(5, s.materialAt(1, 0))
+        assertTrue(s.temperatures[1] > 20f)
     }
 
     @Test fun oilIsMarkedAsCombustible() {
