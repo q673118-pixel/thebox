@@ -59,6 +59,25 @@ class CoreSimulationTest {
         assertEquals(6, s.materialAt(1, 0))
     }
 
+    @Test fun paintedFireActsAsAHeatSource() {
+        val s = MaterialState(3, 1)
+        s.set(0, 0, 6)
+        s.set(1, 0, 1, 20f)
+        ReactionEngine(MaterialRegistry.DEFAULT).step(s)
+        assertTrue(s.temperatures[0] >= 800f)
+        assertTrue(s.temperatures[1] > 20f)
+    }
+
+    @Test fun waterExtinguishesAdjacentFireIntoSteamAndSmoke() {
+        val s = MaterialState(2, 1)
+        s.set(0, 0, 6)
+        s.set(1, 0, 3, 20f)
+        ReactionEngine(MaterialRegistry.DEFAULT).step(s)
+        assertEquals(88, s.materialAt(0, 0))
+        assertEquals(4, s.materialAt(1, 0))
+        assertTrue(s.temperatures[1] >= 100f)
+    }
+
     @Test fun acidAndAlkaliNeutralizeIntoWarmWater() {
         val s = MaterialState(2, 1)
         s.set(0, 0, 129); s.set(1, 0, 130)
