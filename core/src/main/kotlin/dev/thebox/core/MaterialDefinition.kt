@@ -10,7 +10,9 @@ data class MaterialDefinition(
     val heatCapacity: Float = 1f,
     val conductivity: Float = 0.1f,
     val ignitionTemperature: Float = Float.POSITIVE_INFINITY,
-    val flammable: Boolean = false
+    val flammable: Boolean = false,
+    val color: Int = 0xFFFFFFFF.toInt(),
+    val viscosity: Float = 0.5f
 ) {
     init {
         require(id > 0 && name.isNotBlank())
@@ -18,5 +20,6 @@ data class MaterialDefinition(
         require(heatCapacity > 0f && heatCapacity.isFinite())
         require(conductivity >= 0f && conductivity.isFinite())
         require(ignitionTemperature > 0f)
+        require(viscosity in 0f..1f)
     }
 }
