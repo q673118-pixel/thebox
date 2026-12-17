@@ -25,4 +25,29 @@ class FsboxCodecTest {
         bytes[bytes.lastIndex] = (bytes.last().toInt() xor 0x7f).toByte()
         assertFailsWith<IllegalArgumentException> { FsboxCodec.decode(bytes) }
     }
+    @Test fun smallerSceneIsCenteredWithoutChangingPixelData() {
+        val source = MaterialState(2, 2)
+        source.set(0, 0, 11, 31f)
+        source.set(1, 0, 12, 32f)
+        source.set(0, 1, 13, 33f)
+        source.set(1, 1, 14, 34f)
+        val target = MaterialState(6, 6)
+        target.set(0, 0, 99)
+        target.copyFromCentered(source)
+        assertEquals(6, target.width)
+        assertEquals(6, target.height)
+        assertEquals(11, target.materialAt(2, 2))
+        assertEquals(12, target.materialAt(3, 2))
+        assertEquals(13, target.materialAt(2, 3))
+        assertEquals(14, target.materialAt(3, 3))
+        assertEquals(31f, target.temperatures[target.index(2, 2)])
+        assertEquals(0, target.materialAt(0, 0))
+    }
+
+    @Test fun rejectsSceneLargerThanTarget() {
+        val target = MaterialState(2, 2)
+        val source = MaterialState(3, 2)
+        assertFailsWith<IllegalArgumentException> { target.copyFromCentered(source) }
+    }
+
 }

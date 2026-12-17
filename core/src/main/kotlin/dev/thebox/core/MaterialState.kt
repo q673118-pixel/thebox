@@ -31,6 +31,24 @@ class MaterialState(val width: Int, val height: Int, maxCells: Int = 200_000) {
         ages[i] = 0
     }
 
+    fun copyFromCentered(source: MaterialState) {
+        require(source.width <= width && source.height <= height) {
+            "Scene ${source.width}×${source.height} exceeds target ${width}×${height}"
+        }
+        clear()
+        val offsetX = (width - source.width) / 2
+        val offsetY = (height - source.height) / 2
+        for (y in 0 until source.height) {
+            for (x in 0 until source.width) {
+                val from = y * source.width + x
+                val to = (y + offsetY) * width + (x + offsetX)
+                materialIds[to] = source.materialIds[from]
+                temperatures[to] = source.temperatures[from]
+                ages[to] = source.ages[from]
+            }
+        }
+    }
+
     fun clear() {
         materialIds.fill(0)
         temperatures.fill(20f)

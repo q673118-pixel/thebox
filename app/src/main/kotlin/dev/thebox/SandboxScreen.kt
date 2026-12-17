@@ -50,6 +50,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     var speed by remember { mutableIntStateOf(1) }
     var tool by remember { mutableStateOf(PaintTool.BRUSH) }
     var showMaterials by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
     var showSaveProject by remember { mutableStateOf(false) }
     var showProjects by remember { mutableStateOf(false) }
     var projectName by remember { mutableStateOf("Моя сцена") }
@@ -62,6 +63,12 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     val allMaterials = remember(registry) { registry.all() }
     val selectedMaterial = registry[selected] ?: registry.require(2)
+
+    fun loadIntoCurrent(loaded: MaterialState) {
+        state.copyFromCentered(loaded)
+        playing = false
+        revision.incrementAndGet()
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) runCatching {
@@ -76,15 +83,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: error("Не удалось прочитать файл")
             val loaded = FsboxCodec.decode(bytes, 50_000)
-            require(loaded.width == state.width && loaded.height == state.height) {
-                "Размер сцены должен быть ${state.width}×${state.height}"
-            }
-            synchronized(lock) {
-                loaded.materialIds.copyInto(state.materialIds)
-                loaded.temperatures.copyInto(state.temperatures)
-                loaded.ages.copyInto(state.ages)
-            }
-            revision.incrementAndGet()
+            loadIntoCurrent(loaded)
             Toast.makeText(context, "Сцена импортирована", Toast.LENGTH_SHORT).show()
         }.onFailure { Toast.makeText(context, "Ошибка импорта: ${it.message}", Toast.LENGTH_LONG).show() }
     }
@@ -156,79 +155,102 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF0B0D12)).padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF0B0D12)).padding(horizontal = 10.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
-                Text("TheBox", style = MaterialTheme.typography.headlineSmall, color = Color(0xFFF2F3F7))
-                Text("PHYSICS SANDBOX", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B93A4))
+                Text("TheBox", style = MaterialTheme.typography.titleLarge, color = Color(0xFFF2F3F7))
+                Text("${state.width} × ${state.height}  ·  ${if (playing) "СИМУЛЯЦИЯ" else "ПАУЗА"}",
+                    style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B93A4))
             }
-            Surface(color = Color(0xFF1A202B), shape = RoundedCornerShape(20.dp)) {
-                Text("144 × 224", modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                    color = Color(0xFFB7C0D0), style = MaterialTheme.typography.labelMedium)
+            FilledTonalButton(onClick = { playing = !playing }, contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp)) {
+                Text(if (playing && foreground) "Ⅱ" else "▶")
+            }
+            Spacer(Modifier.width(6.dp))
+            OutlinedButton(onClick = { showMenu = true }, contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp)) {
+                Text("⋮")
+            }
+            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                DropdownMenuItem(text = { Text("Один шаг") }, onClick = {
+                    showMenu = false
+                    playing = false
+                    synchronized(lock) { physics.step(state); mixing.step(state); thermal.step(state); reactions.step(state) }
+                    revision.incrementAndGet()
+                })
+                DropdownMenuItem(text = { Text("Очистить поле") }, onClick = {
+                    showMenu = false
+                    synchronized(lock) { state.clear() }
+                    revision.incrementAndGet()
+                })
+                DropdownMenuItem(text = { Text("Импортировать .fsbox") }, onClick = {
+                    showMenu = false
+                    importLauncher.launch(arrayOf("*/*"))
+                })
+                DropdownMenuItem(text = { Text("Экспортировать .fsbox") }, onClick = {
+                    showMenu = false
+                    exportLauncher.launch("TheBox-scene.fsbox")
+                })
+                DropdownMenuItem(text = { Text("Сохранить проект") }, onClick = { showMenu = false; showSaveProject = true })
+                DropdownMenuItem(text = { Text("Мои проекты") }, onClick = {
+                    showMenu = false
+                    projectFiles.clear()
+                    projectFiles.addAll(SceneProjectStore.list(context))
+                    showProjects = true
+                })
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            FilledTonalButton(onClick = { playing = !playing }, modifier = Modifier.weight(1f)) {
-                Text(if (playing && foreground) "Ⅱ Пауза" else "▶ Старт")
-            }
-            OutlinedButton(onClick = {
-                synchronized(lock) {
-                    physics.step(state); mixing.step(state); thermal.step(state); reactions.step(state)
-                }
-                revision.incrementAndGet()
-            }, modifier = Modifier.weight(1f)) { Text("Шаг") }
-            OutlinedButton(onClick = { synchronized(lock) { state.clear() }; revision.incrementAndGet() },
-                modifier = Modifier.weight(1f)) { Text("Очистить") }
-        }
-        Spacer(Modifier.height(12.dp))
-        Surface(Modifier.weight(1f).fillMaxWidth(), color = Color(0xFF111722),
-            shape = RoundedCornerShape(18.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF283344))) {
+
+        Spacer(Modifier.height(7.dp))
+        Surface(
+            Modifier.weight(1f).fillMaxWidth(),
+            color = Color(0xFF111722),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF283344))
+        ) {
             AndroidView(
-                factory = { viewContext -> SandboxSurfaceView(viewContext, state, registry, lock, revision).apply { setBrush(selected, brush, tool); setAnimating(playing && foreground) } },
+                factory = { viewContext -> SandboxSurfaceView(viewContext, state, registry, lock, revision).apply {
+                    setBrush(selected, brush, tool)
+                    setAnimating(playing && foreground)
+                } },
                 update = { it.setBrush(selected, brush, tool); it.setAnimating(playing && foreground) },
-                modifier = Modifier.fillMaxSize().padding(5.dp)
+                modifier = Modifier.fillMaxSize().padding(3.dp)
             )
         }
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("МАТЕРИАЛ", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B93A4))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(12.dp).background(Color(selectedMaterial.color), RoundedCornerShape(4.dp)))
-                    Spacer(Modifier.width(8.dp))
-                    Text(selectedMaterial.name, color = Color(0xFFF0F2F7), style = MaterialTheme.typography.titleMedium)
+
+        Spacer(Modifier.height(7.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                onClick = { showMaterials = true },
+                color = Color(0xFF1B2431),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(20.dp).background(Color(selectedMaterial.color), RoundedCornerShape(5.dp)))
+                    Spacer(Modifier.width(9.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(selectedMaterial.name, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                        Text("Материалы · ${allMaterials.size}", color = Color(0xFF8B93A4), style = MaterialTheme.typography.labelSmall)
+                    }
+                    Text("⌄", color = Color(0xFFB8C5D8))
                 }
             }
-            FilledTonalButton(onClick = { showMaterials = true }) { Text("Материалы · ${allMaterials.size}") }
+            Spacer(Modifier.width(7.dp))
+            FilterChip(selected = tool == PaintTool.BRUSH, onClick = { tool = PaintTool.BRUSH },
+                label = { Text("Кисть") }, modifier = Modifier.height(40.dp))
+            Spacer(Modifier.width(4.dp))
+            FilterChip(selected = tool == PaintTool.ERASER, onClick = { tool = PaintTool.ERASER },
+                label = { Text("Ластик") }, modifier = Modifier.height(40.dp))
         }
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { exportLauncher.launch("TheBox-scene.fsbox") }, modifier = Modifier.weight(1f)) { Text("Экспорт .fsbox") }
-            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/octet-stream", "application/*")) }, modifier = Modifier.weight(1f)) { Text("Импорт .fsbox") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            FilledTonalButton(onClick = { showSaveProject = true }, modifier = Modifier.weight(1f)) { Text("Сохранить проект") }
-            OutlinedButton(onClick = { projectFiles.clear(); projectFiles.addAll(SceneProjectStore.list(context)); showProjects = true }, modifier = Modifier.weight(1f)) { Text("Мои проекты") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(selected = tool == PaintTool.BRUSH, onClick = { tool = PaintTool.BRUSH }, label = { Text("Кисть") })
-            FilterChip(selected = tool == PaintTool.ERASER, onClick = { tool = PaintTool.ERASER }, label = { Text("Ластик") })
-            Spacer(Modifier.weight(1f))
-            Text("Размер: $brush", color = Color(0xFFB8C0CE), style = MaterialTheme.typography.labelMedium)
-        }
-        Slider(value = brush.toFloat(), onValueChange = { brush = it.toInt().coerceIn(1, 14) },
-            valueRange = 1f..14f, modifier = Modifier.height(34.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Скорость", color = Color(0xFFB8C0CE), style = MaterialTheme.typography.labelMedium)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("Размер", color = Color(0xFF9AA6B8), style = MaterialTheme.typography.labelSmall)
+            Slider(value = brush.toFloat(), onValueChange = { brush = it.toInt().coerceIn(1, 14) },
+                valueRange = 1f..14f, modifier = Modifier.weight(1f).height(34.dp))
+            Text("$brush", color = Color.White, style = MaterialTheme.typography.labelSmall)
+            Spacer(Modifier.width(8.dp))
+            Text("×$speed", color = Color(0xFFB8C0CE), style = MaterialTheme.typography.labelSmall)
             Slider(value = speed.toFloat(), onValueChange = { speed = it.toInt().coerceIn(1, 5) },
-                valueRange = 1f..5f, steps = 3, modifier = Modifier.weight(1f))
-            Text("${speed}×", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                valueRange = 1f..5f, steps = 3, modifier = Modifier.width(92.dp).height(34.dp))
         }
-        Text("Два пальца — масштаб · один палец — рисование", color = Color(0xFF697487),
-            style = MaterialTheme.typography.labelSmall)
     }
 
 
@@ -281,15 +303,9 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
                                         scope.launch {
                                             runCatching { withContext(Dispatchers.IO) { SceneProjectStore.load(file) } }
                                                 .onSuccess { loaded ->
-                                                    if (loaded.width == state.width && loaded.height == state.height) {
-                                                        synchronized(lock) {
-                                                            loaded.materialIds.copyInto(state.materialIds)
-                                                            loaded.temperatures.copyInto(state.temperatures)
-                                                            loaded.ages.copyInto(state.ages)
-                                                        }
-                                                        revision.incrementAndGet()
-                                                        showProjects = false
-                                                    } else Toast.makeText(context, "Размер сцены не поддерживается", Toast.LENGTH_LONG).show()
+                                                    runCatching { loadIntoCurrent(loaded) }
+                                                        .onSuccess { showProjects = false }
+                                                        .onFailure { Toast.makeText(context, it.message ?: "Размер сцены не поддерживается", Toast.LENGTH_LONG).show() }
                                                 }.onFailure {
                                                     Toast.makeText(context, it.message ?: "Ошибка загрузки", Toast.LENGTH_LONG).show()
                                                 }
@@ -327,19 +343,24 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
                 }
                 Text("${visibleMaterials.size} найдено", color = Color(0xFF8B93A4),
                     style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(vertical = 8.dp))
-                androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                    columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(92.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
                     items(visibleMaterials.size) { index ->
                         val material = visibleMaterials[index]
-                        Surface(onClick = {
-                            selected = material.id; tool = PaintTool.BRUSH; showMaterials = false
-                        }, color = if (selected == material.id) Color(0xFF29364A) else Color(0xFF1B222E),
-                            shape = RoundedCornerShape(12.dp)) {
-                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(18.dp).background(Color(material.color), RoundedCornerShape(5.dp)))
-                                Spacer(Modifier.width(12.dp))
-                                Text(material.name, modifier = Modifier.weight(1f), color = Color.White)
-                                Text(material.phase.name.lowercase(), color = Color(0xFF9AA6B8),
-                                    style = MaterialTheme.typography.labelSmall)
+                        Surface(
+                            onClick = { selected = material.id; tool = PaintTool.BRUSH; showMaterials = false },
+                            color = if (selected == material.id) Color(0xFF29364A) else Color(0xFF1B222E),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(Modifier.padding(9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.size(28.dp).background(Color(material.color), RoundedCornerShape(8.dp)))
+                                Spacer(Modifier.height(5.dp))
+                                Text(material.name, color = Color.White, style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 2, minLines = 2)
                             }
                         }
                     }
