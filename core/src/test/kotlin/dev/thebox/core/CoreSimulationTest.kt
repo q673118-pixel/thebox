@@ -131,6 +131,34 @@ class CoreSimulationTest {
         assertEquals(4, s.materialAt(1, 0))
     }
 
+    @Test fun heatedGlassMeltsAndCoolsBackToSolid() {
+        val s = MaterialState(1, 1)
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT)
+        s.set(0, 0, 56, 1450f)
+        engine.step(s)
+        assertEquals(50, s.materialAt(0, 0))
+        s.temperatures[0] = 800f
+        engine.step(s)
+        assertEquals(56, s.materialAt(0, 0))
+    }
+
+    @Test fun metalsHaveDifferentMeltingThresholds() {
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT)
+        val s = MaterialState(2, 1)
+        s.set(0, 0, 81, 700f) // aluminium
+        s.set(1, 0, 57, 700f) // steel
+        engine.step(s)
+        assertEquals(165, s.materialAt(0, 0))
+        assertEquals(57, s.materialAt(1, 0))
+    }
+
+    @Test fun snowBlockMeltsIntoWater() {
+        val s = MaterialState(1, 1)
+        s.set(0, 0, 71, 2f)
+        ReactionEngine(MaterialRegistry.DEFAULT).step(s)
+        assertEquals(3, s.materialAt(0, 0))
+    }
+
     @Test fun heatFlowsFromHotToCold() {
         val s = MaterialState(2, 1)
         s.set(0, 0, 1, 100f); s.set(1, 0, 1, 20f)
