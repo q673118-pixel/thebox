@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import android.widget.Toast
+import java.io.File
 import dev.thebox.core.FsboxCodec
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,7 +31,10 @@ fun SandboxScreen() {
     val context = LocalContext.current
     val width = 144
     val height = 224
-    val state = remember { MaterialState(width, height, 50_000) }
+    val state = remember {
+        runCatching { FsboxCodec.decode(File(context.filesDir, "autosave.fsbox").readBytes(), 50_000) }
+            .getOrElse { MaterialState(width, height, 50_000) }
+    }
     val lock = remember { Any() }
     val revision = remember { AtomicLong(0L) }
     val registry = remember { MaterialRegistry.DEFAULT }
@@ -96,8 +100,27 @@ fun SandboxScreen() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+
+    LaunchedEffect(foreground) {
+        suspend fun persistScene() {
+            withContext(Dispatchers.IO) {
+                val bytes = synchronized(lock) { FsboxCodec.encode(state) }
+                File(context.filesDir, "autosave.fsbox").writeBytes(bytes)
+            }
+        }
+        if (!foreground) {
+            runCatching { persistScene() }
+        } else {
+            while (true) {
+                delay(5_000)
+                runCatching { persistScene() }
+            }
+        }
+    }
+
     LaunchedEffect(playing, speed, foreground) {
         var nextTick = System.nanoTime()
+        var simulationStep = 0
         while (playing && foreground) {
             val now = System.nanoTime()
             if (now >= nextTick) {
@@ -105,9 +128,10 @@ fun SandboxScreen() {
                     synchronized(lock) {
                         repeat(speed) {
                             physics.step(state)
-                            mixing.step(state)
-                            thermal.step(state)
+                            if (simulationStep % 3 == 0) mixing.step(state)
+                            if (simulationStep % 4 == 0) thermal.step(state)
                             reactions.step(state)
+                            simulationStep++
                         }
                     }
                 }

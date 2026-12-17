@@ -1,6 +1,8 @@
 package dev.thebox
 
 import android.os.Bundle
+import java.io.File
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -22,6 +24,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun TheBoxRoot() {
+    val context = LocalContext.current
+    val hasAutosave = remember { File(context.filesDir, "autosave.fsbox").exists() }
     var opened by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     if (opened) {
@@ -30,6 +34,7 @@ private fun TheBoxRoot() {
         StartMenu(
             onNew = { opened = true },
             onContinue = { opened = true },
+            canContinue = hasAutosave,
             onSettings = { showSettings = true }
         )
     }
@@ -58,7 +63,7 @@ private fun TheBoxTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun StartMenu(onNew: () -> Unit, onContinue: () -> Unit, onSettings: () -> Unit) {
+private fun StartMenu(onNew: () -> Unit, onContinue: () -> Unit, onSettings: () -> Unit, canContinue: Boolean) {
     Column(
         Modifier.fillMaxSize().background(Color(0xFF0B0D12)).padding(24.dp),
         verticalArrangement = Arrangement.Center
@@ -80,8 +85,8 @@ private fun StartMenu(onNew: () -> Unit, onContinue: () -> Unit, onSettings: () 
         Button(onClick = onNew, modifier = Modifier.fillMaxWidth().height(54.dp),
             shape = RoundedCornerShape(16.dp)) { Text("Новая симуляция") }
         Spacer(Modifier.height(10.dp))
-        OutlinedButton(onClick = onContinue, modifier = Modifier.fillMaxWidth().height(54.dp),
-            shape = RoundedCornerShape(16.dp)) { Text("Продолжить") }
+        OutlinedButton(onClick = onContinue, enabled = canContinue, modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(16.dp)) { Text(if (canContinue) "Продолжить" else "Нет сохранённой сцены") }
         Spacer(Modifier.height(10.dp))
         TextButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) { Text("Настройки") }
         Spacer(Modifier.height(30.dp))
