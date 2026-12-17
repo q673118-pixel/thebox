@@ -125,6 +125,7 @@ fun SandboxScreen() {
                         }
                     }
             ) {
+                @Suppress("UNUSED_VARIABLE") val drawRevision = frame
                 synchronized(lock) {
                     for (i in pixels.indices) {
                         val id = state.materialIds[i]
@@ -160,7 +161,7 @@ fun SandboxScreen() {
             Slider(value = speed, onValueChange = { speed = it }, valueRange = 1f..5f, steps = 3, modifier = Modifier.weight(1f))
             Text("${speed.toInt()}×", color = Color.White)
         }
-        Text("Касайся поля, чтобы добавлять материал  •  Кадр $frame", color = Color(0xFF62697E), style = MaterialTheme.typography.labelSmall)
+        Text("Касайся поля, чтобы добавлять материал", color = Color(0xFF62697E), style = MaterialTheme.typography.labelSmall)
     }
 
     if (showMaterials) {
