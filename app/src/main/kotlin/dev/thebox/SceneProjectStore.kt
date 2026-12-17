@@ -4,6 +4,8 @@ import android.content.Context
 import dev.thebox.core.FsboxCodec
 import dev.thebox.core.MaterialState
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 object SceneProjectStore {
     private fun folder(context: Context): File =
@@ -23,7 +25,7 @@ object SceneProjectStore {
         val bytes = FsboxCodec.encode(state)
         val temporary = File(target.parentFile, "$safeName.tmp")
         temporary.writeBytes(bytes)
-        check(temporary.renameTo(target)) { "Не удалось завершить сохранение проекта" }
+        Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
         return target
     }
 

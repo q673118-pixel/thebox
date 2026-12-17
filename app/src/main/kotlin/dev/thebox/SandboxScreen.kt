@@ -23,6 +23,7 @@ import dev.thebox.core.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,6 +54,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     var showProjects by remember { mutableStateOf(false) }
     var projectName by remember { mutableStateOf("Моя сцена") }
     val projectFiles = remember { mutableStateListOf<File>() }
+    val scope = rememberCoroutineScope()
     var search by remember { mutableStateOf("") }
     var phaseFilter by remember { mutableStateOf<MaterialPhase?>(null) }
     var specialFilter by remember { mutableStateOf<String?>(null) }
@@ -240,14 +242,20 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    runCatching { synchronized(lock) { SceneProjectStore.save(context, projectName, state) } }
-                        .onSuccess {
+                    scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                synchronized(lock) { SceneProjectStore.save(context, projectName, state) }
+                            }
+                        }.onSuccess {
                             showSaveProject = false
                             projectFiles.clear()
                             projectFiles.addAll(SceneProjectStore.list(context))
                             Toast.makeText(context, "Проект сохранён", Toast.LENGTH_SHORT).show()
+                        }.onFailure {
+                            Toast.makeText(context, it.message ?: "Ошибка сохранения", Toast.LENGTH_LONG).show()
                         }
-                        .onFailure { Toast.makeText(context, it.message ?: "Ошибка сохранения", Toast.LENGTH_LONG).show() }
+                    }
                 }) { Text("Сохранить") }
             },
             dismissButton = { TextButton(onClick = { showSaveProject = false }) { Text("Отмена") } }
@@ -270,17 +278,22 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
                                 Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(file.nameWithoutExtension, modifier = Modifier.weight(1f), color = Color.White)
                                     TextButton(onClick = {
-                                        runCatching { SceneProjectStore.load(file) }.onSuccess { loaded ->
-                                            if (loaded.width == state.width && loaded.height == state.height) {
-                                                synchronized(lock) {
-                                                    loaded.materialIds.copyInto(state.materialIds)
-                                                    loaded.temperatures.copyInto(state.temperatures)
-                                                    loaded.ages.copyInto(state.ages)
+                                        scope.launch {
+                                            runCatching { withContext(Dispatchers.IO) { SceneProjectStore.load(file) } }
+                                                .onSuccess { loaded ->
+                                                    if (loaded.width == state.width && loaded.height == state.height) {
+                                                        synchronized(lock) {
+                                                            loaded.materialIds.copyInto(state.materialIds)
+                                                            loaded.temperatures.copyInto(state.temperatures)
+                                                            loaded.ages.copyInto(state.ages)
+                                                        }
+                                                        revision.incrementAndGet()
+                                                        showProjects = false
+                                                    } else Toast.makeText(context, "Размер сцены не поддерживается", Toast.LENGTH_LONG).show()
+                                                }.onFailure {
+                                                    Toast.makeText(context, it.message ?: "Ошибка загрузки", Toast.LENGTH_LONG).show()
                                                 }
-                                                revision.incrementAndGet()
-                                                showProjects = false
-                                            } else Toast.makeText(context, "Размер сцены не поддерживается", Toast.LENGTH_LONG).show()
-                                        }.onFailure { Toast.makeText(context, it.message ?: "Ошибка загрузки", Toast.LENGTH_LONG).show() }
+                                        }
                                     }) { Text("Открыть") }
                                     TextButton(onClick = {
                                         if (SceneProjectStore.delete(file)) projectFiles.remove(file)
