@@ -49,6 +49,10 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     var speed by remember { mutableIntStateOf(1) }
     var tool by remember { mutableStateOf(PaintTool.BRUSH) }
     var showMaterials by remember { mutableStateOf(false) }
+    var showSaveProject by remember { mutableStateOf(false) }
+    var showProjects by remember { mutableStateOf(false) }
+    var projectName by remember { mutableStateOf("Моя сцена") }
+    val projectFiles = remember { mutableStateListOf<File>() }
     var search by remember { mutableStateOf("") }
     var phaseFilter by remember { mutableStateOf<MaterialPhase?>(null) }
     var specialFilter by remember { mutableStateOf<String?>(null) }
@@ -202,6 +206,10 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
             OutlinedButton(onClick = { exportLauncher.launch("TheBox-scene.fsbox") }, modifier = Modifier.weight(1f)) { Text("Экспорт .fsbox") }
             OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/octet-stream", "application/*")) }, modifier = Modifier.weight(1f)) { Text("Импорт .fsbox") }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            FilledTonalButton(onClick = { showSaveProject = true }, modifier = Modifier.weight(1f)) { Text("Сохранить проект") }
+            OutlinedButton(onClick = { projectFiles.clear(); projectFiles.addAll(SceneProjectStore.list(context)); showProjects = true }, modifier = Modifier.weight(1f)) { Text("Мои проекты") }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically) {
             FilterChip(selected = tool == PaintTool.BRUSH, onClick = { tool = PaintTool.BRUSH }, label = { Text("Кисть") })
@@ -219,6 +227,72 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
         }
         Text("Два пальца — масштаб · один палец — рисование", color = Color(0xFF697487),
             style = MaterialTheme.typography.labelSmall)
+    }
+
+
+    if (showSaveProject) {
+        AlertDialog(
+            onDismissRequest = { showSaveProject = false },
+            title = { Text("Сохранить проект") },
+            text = {
+                OutlinedTextField(value = projectName, onValueChange = { projectName = it },
+                    singleLine = true, label = { Text("Название") })
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching { synchronized(lock) { SceneProjectStore.save(context, projectName, state) } }
+                        .onSuccess {
+                            showSaveProject = false
+                            projectFiles.clear()
+                            projectFiles.addAll(SceneProjectStore.list(context))
+                            Toast.makeText(context, "Проект сохранён", Toast.LENGTH_SHORT).show()
+                        }
+                        .onFailure { Toast.makeText(context, it.message ?: "Ошибка сохранения", Toast.LENGTH_LONG).show() }
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { showSaveProject = false }) { Text("Отмена") } }
+        )
+    }
+
+    if (showProjects) {
+        ModalBottomSheet(onDismissRequest = { showProjects = false },
+            containerColor = Color(0xFF151B25), contentColor = Color.White) {
+            Column(Modifier.fillMaxWidth().fillMaxHeight(0.72f).padding(16.dp)) {
+                Text("Мои проекты", style = MaterialTheme.typography.titleLarge)
+                if (projectFiles.isEmpty()) {
+                    Text("Сохранённых проектов пока нет", color = Color(0xFF9AA6B8),
+                        modifier = Modifier.padding(vertical = 24.dp))
+                } else {
+                    androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(projectFiles.size) { index ->
+                            val file = projectFiles[index]
+                            Surface(color = Color(0xFF1B222E), shape = RoundedCornerShape(12.dp)) {
+                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(file.nameWithoutExtension, modifier = Modifier.weight(1f), color = Color.White)
+                                    TextButton(onClick = {
+                                        runCatching { SceneProjectStore.load(file) }.onSuccess { loaded ->
+                                            if (loaded.width == state.width && loaded.height == state.height) {
+                                                synchronized(lock) {
+                                                    loaded.materialIds.copyInto(state.materialIds)
+                                                    loaded.temperatures.copyInto(state.temperatures)
+                                                    loaded.ages.copyInto(state.ages)
+                                                }
+                                                revision.incrementAndGet()
+                                                showProjects = false
+                                            } else Toast.makeText(context, "Размер сцены не поддерживается", Toast.LENGTH_LONG).show()
+                                        }.onFailure { Toast.makeText(context, it.message ?: "Ошибка загрузки", Toast.LENGTH_LONG).show() }
+                                    }) { Text("Открыть") }
+                                    TextButton(onClick = {
+                                        if (SceneProjectStore.delete(file)) projectFiles.remove(file)
+                                    }) { Text("Удалить") }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+            }
+        }
     }
 
     if (showMaterials) {
