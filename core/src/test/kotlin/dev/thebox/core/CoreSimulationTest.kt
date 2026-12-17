@@ -59,6 +59,23 @@ class CoreSimulationTest {
         assertEquals(6, s.materialAt(1, 0))
     }
 
+    @Test fun acidAndAlkaliNeutralizeIntoWarmWater() {
+        val s = MaterialState(2, 1)
+        s.set(0, 0, 129); s.set(1, 0, 130)
+        ReactionEngine(MaterialRegistry.DEFAULT).step(s)
+        assertEquals(3, s.materialAt(0, 0))
+        assertEquals(3, s.materialAt(1, 0))
+        assertTrue(s.temperatures[0] >= 45f)
+    }
+
+    @Test fun lavaAndWaterProduceSteamAndSolidifiedLava() {
+        val s = MaterialState(2, 1)
+        s.set(0, 0, 32, 900f); s.set(1, 0, 3, 20f)
+        ReactionEngine(MaterialRegistry.DEFAULT).step(s)
+        assertEquals(66, s.materialAt(0, 0))
+        assertEquals(4, s.materialAt(1, 0))
+    }
+
     @Test fun heatFlowsFromHotToCold() {
         val s = MaterialState(2, 1)
         s.set(0, 0, 1, 100f); s.set(1, 0, 1, 20f)
