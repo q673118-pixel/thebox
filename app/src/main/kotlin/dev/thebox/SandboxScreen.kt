@@ -1,6 +1,10 @@
 package dev.thebox
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -338,7 +342,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
                 OutlinedTextField(value = search, onValueChange = { search = it },
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                     placeholder = { Text("Найти материал") }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     FilterChip(selected = specialFilter == null && phaseFilter == null, onClick = { specialFilter = null; phaseFilter = null }, label = { Text("Все") })
                     FilterChip(selected = specialFilter == "Химия", onClick = { specialFilter = if (specialFilter == "Химия") null else "Химия"; phaseFilter = null }, label = { Text("Химия") })
                     FilterChip(selected = specialFilter == "Радиоактивные", onClick = { specialFilter = if (specialFilter == "Радиоактивные") null else "Радиоактивные"; phaseFilter = null }, label = { Text("Радиоактивные") })
@@ -387,16 +391,23 @@ private fun SandboxToolTile(
     swatch: Color? = null,
     onClick: () -> Unit
 ) {
+    val tileColor by animateColorAsState(
+        targetValue = if (selected) Color(0xFF39445D) else Color(0xFF1B222E),
+        animationSpec = tween(durationMillis = 160),
+        label = "toolTileColor"
+    )
+    val strokeColor by animateColorAsState(
+        targetValue = if (selected) Color(0xFF9B8CFF) else Color(0xFF303746),
+        animationSpec = tween(durationMillis = 160),
+        label = "toolTileBorder"
+    )
     Surface(
         onClick = onClick,
         modifier = modifier.height(54.dp),
-        color = if (selected) Color(0xFF39445D) else Color(0xFF1B222E),
+        color = tileColor,
         contentColor = Color(0xFFF0F1F6),
         shape = RoundedCornerShape(9.dp),
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            if (selected) Color(0xFF9B8CFF) else Color(0xFF303746)
-        )
+        border = androidx.compose.foundation.BorderStroke(1.dp, strokeColor)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
