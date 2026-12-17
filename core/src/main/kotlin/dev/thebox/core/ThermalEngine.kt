@@ -24,7 +24,7 @@ class ThermalEngine(private val registry: MaterialRegistry, private val ambient:
             if (id <= 0 || id >= conductivity.size) continue
             if (x + 1 < state.width) transfer(i, i + 1, ids, temperatures)
             if (y + 1 < state.height) transfer(i, i + state.width, ids, temperatures)
-            delta[i] += ((ambient - temperatures[i]) * 0.001f).coerceIn(-1f, 1f)
+            delta[i] += ((ambient - temperatures[i]) * 0.001f / capacity[id]).coerceIn(-0.5f, 0.5f)
         }
         for (i in delta.indices) if (ids[i] != 0) {
             temperatures[i] = (temperatures[i] + delta[i]).coerceAtLeast(-273.15f)
@@ -35,11 +35,15 @@ class ThermalEngine(private val registry: MaterialRegistry, private val ambient:
         val a = ids[i]
         val b = ids[j]
         if (b <= 0 || b >= conductivity.size) return
-        val k = (conductivity[a] + conductivity[b]) * 0.5f
-        val c = (capacity[a] + capacity[b]) * 0.5f
-        if (k <= 0f || c <= 0f) return
-        val q = ((temperatures[j] - temperatures[i]) * k / c * 0.1f).coerceIn(-2f, 2f)
-        delta[i] += q
-        delta[j] -= q
+        val ka = conductivity[a]
+        val kb = conductivity[b]
+        if (ka <= 0f || kb <= 0f) return
+        // Harmonic conductivity limits transfer across a poorly conducting interface.
+        val interfaceConductivity = 2f * ka * kb / (ka + kb)
+        val energy = ((temperatures[j] - temperatures[i]) * interfaceConductivity * 0.04f)
+            .coerceIn(-2f, 2f)
+        // Apply the same exchanged energy to both cells, scaled by each heat capacity.
+        delta[i] += energy / capacity[a]
+        delta[j] -= energy / capacity[b]
     }
 }
