@@ -1,21 +1,31 @@
 package dev.thebox.core
 
 class MaterialMixingEngine(private val registry: MaterialRegistry) {
-    private val liquid = BooleanArray((registry.all().maxOfOrNull { it.id } ?: 0) + 1).also { flags ->
-        registry.all().forEach { flags[it.id] = it.phase == MaterialPhase.LIQUID }
+    private val definitions = registry.all()
+    private val liquid = BooleanArray((definitions.maxOfOrNull { it.id } ?: 0) + 1)
+    private val heatCapacity = FloatArray(liquid.size) { 1f }
+
+    init {
+        definitions.forEach {
+            liquid[it.id] = it.phase == MaterialPhase.LIQUID
+            heatCapacity[it.id] = it.heatCapacity
+        }
     }
-    // Pairwise miscibility rules. A result replaces both touching liquid cells.
+
+    // Only explicitly miscible pairs blend. Immiscible liquids remain separate.
     private val products = mapOf(
-        pair(3, 37) to 37, // water + juice -> diluted juice
-        pair(3, 38) to 38, // water + ink -> diluted ink
-        pair(3, 39) to 39, // water + brine -> brine
-        pair(3, 48) to 48, // water + coffee -> diluted coffee
-        pair(36, 48) to 48 // milk + coffee -> milky coffee
+        pair(3, 37) to 37, // water + juice
+        pair(3, 38) to 38, // water + ink
+        pair(3, 39) to 39, // water + brine
+        pair(3, 48) to 48, // water + coffee
+        pair(36, 48) to 48, // milk + coffee
+        pair(3, 164) to 164, // water + sea water
+        pair(37, 48) to 48 // juice + coffee
     )
 
     fun step(state: MaterialState) {
         for (y in 0 until state.height) for (x in 0 until state.width) {
-            val i = state.index(x, y)
+            val i = y * state.width + x
             val id = state.materialIds[i]
             if (id !in liquid.indices || !liquid[id]) continue
             if (x + 1 < state.width) mixPair(state, i, i + 1)
@@ -26,13 +36,23 @@ class MaterialMixingEngine(private val registry: MaterialRegistry) {
     private fun mixPair(s: MaterialState, aIndex: Int, bIndex: Int) {
         val aId = s.materialIds[aIndex]
         val bId = s.materialIds[bIndex]
+        if (aId == bId) return
         val result = products[pair(aId, bId)] ?: return
         if (registry[result] == null) return
+
+        // Temperature is conserved approximately by weighting each liquid by
+        // its heat capacity, rather than taking an unweighted arithmetic mean.
+        val aCapacity = heatCapacity[aId].coerceAtLeast(0.01f)
+        val bCapacity = heatCapacity[bId].coerceAtLeast(0.01f)
+        val total = aCapacity + bCapacity
+        val mixedTemperature =
+            (s.temperatures[aIndex] * aCapacity + s.temperatures[bIndex] * bCapacity) / total
         s.materialIds[aIndex] = result
         s.materialIds[bIndex] = result
-        val average = (s.temperatures[aIndex] + s.temperatures[bIndex]) * 0.5f
-        s.temperatures[aIndex] = average
-        s.temperatures[bIndex] = average
+        s.temperatures[aIndex] = mixedTemperature
+        s.temperatures[bIndex] = mixedTemperature
+        s.ages[aIndex] = 0
+        s.ages[bIndex] = 0
     }
 
     private fun pair(a: Int, b: Int): Long {
