@@ -4,12 +4,23 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class CoreSimulationTest {
     @Test fun registryRejectsDuplicateIds() {
         val m = MaterialDefinition(1, "A", MaterialPhase.SOLID, 1f)
         assertFailsWith<IllegalArgumentException> { MaterialRegistry(listOf(m, m)) }
+    }
+
+    @Test fun defaultCatalogContains120UniqueMaterials() {
+        val all = MaterialRegistry.DEFAULT.all()
+        assertEquals(120, all.size)
+        assertEquals(120, all.map { it.id }.toSet().size)
+        assertTrue(all.any { it.phase == MaterialPhase.POWDER })
+        assertTrue(all.any { it.phase == MaterialPhase.LIQUID })
+        assertTrue(all.any { it.phase == MaterialPhase.GAS })
+        assertTrue(all.any { it.phase == MaterialPhase.ENERGY })
     }
 
     @Test fun sandFallsOneCell() {
@@ -35,7 +46,7 @@ class CoreSimulationTest {
     @Test fun gasMovesUpward() {
         val s = MaterialState(5, 5); s.set(2, 3, 4)
         PhysicsEngine(MaterialRegistry.DEFAULT, Random(7)).step(s)
-        assertTrue((0 until 5).any { y -> (0 until 5).any { x -> y < 3 && s.materialAt(x, y) == 4 } })
+        assertTrue((0 until 3).any { y -> (0 until 5).any { x -> s.materialAt(x, y) == 4 } })
     }
 
     @Test fun clearResetsCellsAndTemperature() {

@@ -48,7 +48,7 @@ object MaterialCatalog {
                 "Масло", "Краска", "Слизь" -> 0.48f
                 else -> 0.22f + (i % 3) * 0.08f
             }
-            add(m(26 + i, n, MaterialPhase.LIQUID, 0.65f + (i % 8) * 0.3f, liquidColors[i],
+            add(m(31 + i, n, MaterialPhase.LIQUID, 0.65f + (i % 8) * 0.3f, liquidColors[i],
                 heat = if (n == "Жидкий азот") 2.0f else 2.5f, conductivity = 0.12f + (i % 5) * 0.08f, viscosity = viscosity))
         }
 
@@ -72,7 +72,7 @@ object MaterialCatalog {
         )
         solids.forEachIndexed { i, n ->
             val flammable = n in setOf("Картон", "Бумага", "Ткань", "Кора", "Листья", "Мох")
-            add(m(51 + i, n, MaterialPhase.SOLID, 0.6f + (i % 9) * 0.45f, solidColors[i],
+            add(m(55 + i, n, MaterialPhase.SOLID, 0.6f + (i % 9) * 0.45f, solidColors[i],
                 conductivity = 0.05f + (i % 5) * 0.12f, ignition = if (flammable) 240f else Float.POSITIVE_INFINITY, flammable = flammable))
         }
 
@@ -89,7 +89,7 @@ object MaterialCatalog {
             0xFF9CC7C5,0xFFCC8BE8,0xFFFFC56B,0xFFB9EDFF,0xFF7ED9F4,0xFFB7A2E8,0xFF706A70
         )
         gases.forEachIndexed { i, n ->
-            add(m(86 + i, n, MaterialPhase.GAS, 0.0005f + (i % 5) * 0.0008f, gasColors[i], conductivity = 0.01f))
+            add(m(88 + i, n, MaterialPhase.GAS, 0.0005f + (i % 5) * 0.0008f, gasColors[i], conductivity = 0.01f))
         }
 
         // 15 energy/special cells
@@ -105,7 +105,7 @@ object MaterialCatalog {
             0xFF9BE8FF,0xFF7DFFD5
         )
         energy.forEachIndexed { i, n ->
-            add(m(106 + i, n, MaterialPhase.ENERGY, 0f, energyColors[i], conductivity = 0f))
+            add(m(107 + i, n, MaterialPhase.ENERGY, 0f, energyColors[i], conductivity = 0f))
         }
     }
 
