@@ -22,10 +22,28 @@ object MaterialCatalog {
             0xFFB66D45,0xFFFFD45C,0xFFB7C4D2,0xFF777B84,0xFFE5E1D7,0xFF9D9B91,
             0xFFF4E6C4,0xFF8C9D52,0xFFB77B4C,0xFF333039,0xFF9E8DCC,0xFF9B8792
         )
+        // Bulk densities are relative to water; thermal values are tuned game parameters.
+        val powderDensity = floatArrayOf(
+            1.75f, 0.42f, 0.12f, 1.20f, 0.85f, 0.55f, 0.08f, 1.25f,
+            1.35f, 0.72f, 2.07f, 3.10f, 3.35f, 1.20f, 2.50f, 1.65f,
+            1.10f, 1.44f, 0.82f, 0.55f, 0.24f, 0.68f, 1.05f, 2.90f
+        )
+        val powderHeat = floatArrayOf(
+            0.84f, 0.75f, 0.80f, 2.10f, 1.25f, 1.35f, 0.90f, 1.10f,
+            0.92f, 0.71f, 0.71f, 0.45f, 0.39f, 0.13f, 0.84f, 0.80f,
+            0.95f, 0.75f, 1.30f, 1.60f, 1.70f, 0.71f, 0.65f, 0.50f
+        )
         powders.forEachIndexed { i, n ->
-            val flammable = n in setOf("Опилки", "Семена", "Древесный уголь", "Уголь", "Сера")
-            add(m(7 + i, n, MaterialPhase.POWDER, 0.7f + (i % 6) * 0.35f, powderColors[i],
-                conductivity = 0.04f + (i % 4) * 0.02f, ignition = if (flammable) 280f else Float.POSITIVE_INFINITY, flammable = flammable))
+            val ignition = when (n) {
+                "Опилки" -> 280f
+                "Семена" -> 300f
+                "Древесный уголь", "Уголь" -> 340f
+                "Сера" -> 230f
+                else -> Float.POSITIVE_INFINITY
+            }
+            add(m(7 + i, n, MaterialPhase.POWDER, powderDensity[i], powderColors[i],
+                heat = powderHeat[i], conductivity = if (n == "Железный порошок" || n == "Медный порошок") 0.42f else 0.035f + (i % 3) * 0.012f,
+                ignition = ignition, flammable = ignition.isFinite()))
         }
 
         // 25 liquids
@@ -42,22 +60,34 @@ object MaterialCatalog {
             0xFFCE5C9B,0xFFFFA53A,0xFF8BD9D0,0xFFFFD18B,0xFF5C473B,0xFF6B4836,
             0xFF8CDAF4,0xFFFF8D4F,0xFFB6F3FF,0xFF9A76E8,0xFF586C40,0xFF6CF5D0
         )
+        val liquidDensity = floatArrayOf(
+            0.91f, 2.80f, 1.02f, 0.98f, 1.42f, 1.03f, 1.04f, 1.05f,
+            1.08f, 1.12f, 1.10f, 1.01f, 1.18f, 1.32f, 1.01f, 0.90f,
+            1.12f, 1.00f, 1.04f, 2.50f, 1.00f, 1.08f, 1.15f, 1.02f
+        )
+        val liquidViscosity = floatArrayOf(
+            0.30f, 0.82f, 0.24f, 0.20f, 0.92f, 0.42f, 0.38f, 0.34f,
+            0.25f, 0.56f, 0.88f, 0.72f, 0.62f, 0.90f, 0.18f, 0.86f,
+            0.94f, 0.28f, 0.22f, 0.98f, 0.82f, 0.52f, 0.78f, 0.20f
+        )
+        val liquidHeat = floatArrayOf(
+            1.97f, 0.84f, 3.80f, 3.90f, 2.50f, 3.90f, 3.70f, 2.00f,
+            3.30f, 1.10f, 3.80f, 2.00f, 2.20f, 2.40f, 3.80f, 2.10f,
+            1.70f, 3.90f, 3.90f, 0.84f, 3.80f, 2.40f, 3.60f, 3.50f
+        )
         liquids.forEachIndexed { i, n ->
-            val viscosity = when (n) {
-                "Мёд", "Сироп", "Смола", "Текучее стекло" -> 0.88f
-                "Масло", "Краска", "Слизь" -> 0.48f
-                else -> 0.22f + (i % 3) * 0.08f
-            }
-            val burns = n in setOf("Масло", "Мягкий воск", "Смола")
             val ignition = when (n) {
                 "Масло" -> 260f
                 "Мягкий воск" -> 210f
                 "Смола" -> 280f
                 else -> Float.POSITIVE_INFINITY
             }
-            add(m(31 + i, n, MaterialPhase.LIQUID, 0.65f + (i % 8) * 0.3f, liquidColors[i],
-                heat = if (n == "Морозный эликсир") 2.0f else 2.5f, conductivity = 0.12f + (i % 5) * 0.08f,
-                viscosity = viscosity, ignition = ignition, flammable = burns))
+            add(m(31 + i, n, MaterialPhase.LIQUID, liquidDensity[i], liquidColors[i],
+                heat = liquidHeat[i], conductivity = when (n) {
+                    "Лава", "Текучее стекло" -> 0.72f
+                    "Масло", "Смола" -> 0.08f
+                    else -> 0.16f + (i % 4) * 0.045f
+                }, viscosity = liquidViscosity[i], ignition = ignition, flammable = ignition.isFinite()))
         }
 
         // 35 solids; ids 1 and 5 retain stable meaning
@@ -78,10 +108,29 @@ object MaterialCatalog {
             0xFF7F8790,0xFF6D7078,0xFFB6C1CB,0xFFB9A4A1,0xFF76533C,0xFF6D9A50,
             0xFF527D55,0xFFE7E0D1,0xFFB86F4F
         )
+        val solidDensity = floatArrayOf(
+            0.92f, 2.50f, 7.85f, 8.96f, 7.87f, 19.32f, 1.90f, 2.40f,
+            1.10f, 0.95f, 2.30f, 2.60f, 3.00f, 2.20f, 2.70f, 2.75f,
+            0.55f, 1.40f, 0.30f, 0.70f, 0.80f, 1.85f, 2.70f, 3.51f,
+            4.50f, 8.00f, 2.70f, 0.35f, 0.65f, 0.45f, 0.30f, 2.65f, 2.20f
+        )
+        val solidConductivity = floatArrayOf(
+            0.55f, 0.80f, 0.92f, 0.95f, 0.92f, 0.72f, 0.45f, 0.70f,
+            0.16f, 0.12f, 0.40f, 0.65f, 0.72f, 0.35f, 0.62f, 0.68f,
+            0.12f, 0.24f, 0.08f, 0.06f, 0.05f, 0.18f, 0.20f, 0.75f,
+            0.88f, 0.78f, 0.85f, 0.04f, 0.16f, 0.10f, 0.06f, 0.65f, 0.48f
+        )
         solids.forEachIndexed { i, n ->
-            val flammable = n in setOf("Картон", "Бумага", "Ткань", "Кора", "Листья", "Мох", "Резина", "Пластик")
-            add(m(55 + i, n, MaterialPhase.SOLID, 0.6f + (i % 9) * 0.45f, solidColors[i],
-                conductivity = 0.05f + (i % 5) * 0.12f, ignition = if (flammable) 240f else Float.POSITIVE_INFINITY, flammable = flammable))
+            val ignition = when (n) {
+                "Картон", "Бумага" -> 230f
+                "Ткань", "Листья", "Мох" -> 250f
+                "Кора" -> 270f
+                "Резина", "Пластик" -> 320f
+                else -> Float.POSITIVE_INFINITY
+            }
+            add(m(55 + i, n, MaterialPhase.SOLID, solidDensity[i], solidColors[i],
+                heat = if (n == "Лёд") 2.1f else if (n == "Стекло" || n == "Керамика") 0.84f else 0.46f + (i % 4) * 0.16f,
+                conductivity = solidConductivity[i], ignition = ignition, flammable = ignition.isFinite()))
         }
 
         // 20 gases
@@ -96,8 +145,15 @@ object MaterialCatalog {
             0xFF9D75FF,0xFFE5EAF2,0xFFC4D2E3,0xFF9A928B,0xFFB8C7A0,0xFFC6C9D4,
             0xFF9CC7C5,0xFFCC8BE8,0xFFFFC56B,0xFFB9EDFF,0xFF7ED9F4,0xFFB7A2E8,0xFF706A70
         )
+        val gasDensity = floatArrayOf(
+            0.00120f, 0.00125f, 0.00075f, 0.00100f, 0.00115f, 0.00110f,
+            0.00105f, 0.00100f, 0.00110f, 0.00130f, 0.00118f, 0.00112f,
+            0.00105f, 0.00120f, 0.00115f, 0.00108f, 0.00080f, 0.00100f, 0.00135f
+        )
         gases.forEachIndexed { i, n ->
-            add(m(88 + i, n, MaterialPhase.GAS, 0.0005f + (i % 5) * 0.0008f, gasColors[i], conductivity = 0.01f))
+            add(m(88 + i, n, MaterialPhase.GAS, gasDensity[i], gasColors[i],
+                heat = if (n.contains("Арктический") || n.contains("Холодный")) 1.02f else 1.0f,
+                conductivity = 0.012f + (i % 3) * 0.003f))
         }
 
         // 15 energy/special cells
