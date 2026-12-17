@@ -23,7 +23,9 @@ import dev.thebox.core.MaterialState
 import dev.thebox.core.PhysicsEngine
 import dev.thebox.core.ReactionEngine
 import dev.thebox.core.ThermalEngine
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private data class PaletteItem(val id: Int, val title: String, val color: Int)
 
@@ -32,6 +34,7 @@ fun SandboxScreen() {
     val width = 144
     val height = 224
     val state = remember { MaterialState(width, height, 50_000) }
+    val lock = remember { Any() }
     val registry = remember { MaterialRegistry.DEFAULT }
     val physics = remember { PhysicsEngine(registry) }
     val thermal = remember { ThermalEngine(registry) }
@@ -58,14 +61,18 @@ fun SandboxScreen() {
     LaunchedEffect(playing, speed) {
         while (true) {
             if (playing) {
-                repeat(speed.toInt().coerceAtLeast(1)) {
-                    physics.step(state)
-                    thermal.step(state)
-                    reactions.step(state)
+                withContext(Dispatchers.Default) {
+                    synchronized(lock) {
+                        repeat(speed.toInt().coerceAtLeast(1)) {
+                            physics.step(state)
+                            thermal.step(state)
+                            reactions.step(state)
+                        }
+                    }
                 }
                 frame++
             }
-            delay(33)
+            delay(50)
         }
     }
 
@@ -83,10 +90,13 @@ fun SandboxScreen() {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ControlButton(if (playing) "Ⅱ" else "▶", Modifier.weight(1f)) { playing = !playing }
             ControlButton("Шаг", Modifier.weight(1f)) {
-                physics.step(state); thermal.step(state); reactions.step(state); frame++
+                synchronized(lock) {
+                    physics.step(state); thermal.step(state); reactions.step(state)
+                }
+                frame++
             }
             ControlButton("Очистить", Modifier.weight(1.4f)) {
-                state.clear()
+                synchronized(lock) { state.clear() }
                 frame++
             }
         }
@@ -98,18 +108,23 @@ fun SandboxScreen() {
             Canvas(
                 Modifier.fillMaxSize()
                     .pointerInput(selected, tool, brush) {
-                        detectTapGestures { p -> paintAt(state, width, height, size.width, size.height, p, selected, brush, tool); frame++ }
+                        detectTapGestures { p ->
+                            synchronized(lock) { paintAt(state, width, height, size.width, size.height, p, selected, brush, tool) }
+                            frame++
+                        }
                     }
                     .pointerInput(selected, tool, brush) {
                         detectDragGestures { change, _ ->
-                            paintAt(state, width, height, size.width, size.height, change.position, selected, brush, tool)
+                            synchronized(lock) { paintAt(state, width, height, size.width, size.height, change.position, selected, brush, tool) }
                             frame++
                         }
                     }
             ) {
-                for (i in pixels.indices) {
-                    val id = state.materialIds[i]
-                    pixels[i] = if (id == 0) 0xFF111522.toInt() else palette.firstOrNull { it.id == id }?.color ?: 0xFFFFFFFF.toInt()
+                synchronized(lock) {
+                    for (i in pixels.indices) {
+                        val id = state.materialIds[i]
+                        pixels[i] = if (id == 0) 0xFF111522.toInt() else palette.firstOrNull { it.id == id }?.color ?: 0xFFFFFFFF.toInt()
+                    }
                 }
                 bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
                 drawIntoCanvas { canvas ->
