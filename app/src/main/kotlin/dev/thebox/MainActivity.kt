@@ -27,13 +27,14 @@ private fun TheBoxRoot() {
     val context = LocalContext.current
     val hasAutosave = remember { File(context.filesDir, "autosave.fsbox").exists() }
     var opened by remember { mutableStateOf(false) }
+    var restoreExisting by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     if (opened) {
-        SandboxScreen()
+        SandboxScreen(restoreAutosave = restoreExisting)
     } else {
         StartMenu(
-            onNew = { opened = true },
-            onContinue = { opened = true },
+            onNew = { restoreExisting = false; opened = true },
+            onContinue = { restoreExisting = true; opened = true },
             canContinue = hasAutosave,
             onSettings = { showSettings = true }
         )

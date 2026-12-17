@@ -27,13 +27,14 @@ import java.util.concurrent.atomic.AtomicLong
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SandboxScreen() {
+fun SandboxScreen(restoreAutosave: Boolean = true) {
     val context = LocalContext.current
     val width = 144
     val height = 224
     val state = remember {
-        runCatching { FsboxCodec.decode(File(context.filesDir, "autosave.fsbox").readBytes(), 50_000) }
+        if (restoreAutosave) runCatching { FsboxCodec.decode(File(context.filesDir, "autosave.fsbox").readBytes(), 50_000) }
             .getOrElse { MaterialState(width, height, 50_000) }
+        else MaterialState(width, height, 50_000)
     }
     val lock = remember { Any() }
     val revision = remember { AtomicLong(0L) }
