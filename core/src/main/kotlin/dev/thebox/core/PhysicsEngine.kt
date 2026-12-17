@@ -36,6 +36,8 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
             }
         }
 
+        moveFlames(state)
+
         // Light gases rise; dense gases settle. Their sideways diffusion prevents
         // perfectly straight columns and lets gas fill open spaces.
         for (y in 1 until h) {
@@ -56,6 +58,31 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
                 val id = state.materialIds[i]
                 if (id > 0 && id < phase.size && phase[id] == MaterialPhase.GAS.ordinal &&
                     density[id] > 0.0012f) moveGas(state, x, y, 1)
+            }
+        }
+    }
+
+    private fun moveFlames(s: MaterialState) {
+        // Fire is a buoyant particle plume: it rises, wavers sideways and
+        // occasionally sheds a short-lived spark rather than staying as a block.
+        for (y in 1 until s.height) {
+            val leftFirst = random.nextBoolean()
+            for (n in 0 until s.width) {
+                val x = if (leftFirst) n else s.width - 1 - n
+                val from = y * s.width + x
+                if (s.materialIds[from] != 6) continue
+                val side = if (random.nextBoolean()) -1 else 1
+                val up = from - s.width
+                val diagonal = up + side
+                val target = when {
+                    diagonal / s.width == y - 1 && diagonal % s.width in 0 until s.width &&
+                        s.materialIds[diagonal] == 0 && random.nextFloat() < 0.62f -> diagonal
+                    s.materialIds[up] == 0 -> up
+                    x + side in 0 until s.width && s.materialIds[from + side] == 0 &&
+                        random.nextFloat() < 0.35f -> from + side
+                    else -> -1
+                }
+                if (target >= 0) s.swap(from, target)
             }
         }
     }
