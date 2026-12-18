@@ -253,13 +253,30 @@ class ReactionEngine(
         val x = i % s.width
         val y = i / s.width
         if (y == 0) return
-        val candidates = intArrayOf(
-            (y - 1) * s.width + x,
-            if (x > 0) (y - 1) * s.width + x - 1 else -1,
-            if (x + 1 < s.width) (y - 1) * s.width + x + 1 else -1
-        )
-        val target = candidates.filter { it >= 0 && s.materialIds[it] == 0 }.randomOrNull(random) ?: return
-        if (random.nextFloat() < chance) {
+
+        // Reservoir sampling selects an empty cell without temporary arrays/lists.
+        var target = -1
+        var emptyCount = 0
+        val straight = (y - 1) * s.width + x
+        if (s.materialIds[straight] == 0) {
+            emptyCount++
+            target = straight
+        }
+        if (x > 0) {
+            val left = straight - 1
+            if (s.materialIds[left] == 0) {
+                emptyCount++
+                if (random.nextInt(emptyCount) == 0) target = left
+            }
+        }
+        if (x + 1 < s.width) {
+            val right = straight + 1
+            if (s.materialIds[right] == 0) {
+                emptyCount++
+                if (random.nextInt(emptyCount) == 0) target = right
+            }
+        }
+        if (target >= 0 && random.nextFloat() < chance) {
             s.materialIds[target] = fireId
             s.markActive(target)
             s.temperatures[target] = 760f + random.nextInt(0, 180)
@@ -268,7 +285,7 @@ class ReactionEngine(
     }
 
     private fun heatFuelAroundLava(s: MaterialState, lavaIndex: Int) {
-        for (n in neighborIndices(s, lavaIndex)) {
+        forEachNeighbor(s, lavaIndex) { n ->
             val id = s.materialIds[n]
             if (id in flammable.indices && flammable[id]) {
                 s.temperatures[n] = max(s.temperatures[n], ignition[id] + 12f)
@@ -278,26 +295,31 @@ class ReactionEngine(
 
     private fun emitSmoke(s: MaterialState, x: Int, y: Int, temperature: Float) {
         if (y <= 0) return
-        val above = (y - 1) * s.width + x
-        if (s.materialIds[above] == 0) {
-            // Keep smoke visually present but prevent dense, runaway clouds.
-            val localSmoke = (above - s.width - 1).coerceAtLeast(0)
-            var nearby = 0
-            for (k in localSmoke..above) if (s.materialIds[k] == smokeId) nearby++
-            if (nearby < 3) {
-                s.materialIds[above] = smokeId
-                s.markActive(above)
-                s.temperatures[above] = max(90f, temperature * 0.5f)
-                s.ages[above] = 0
+        val aboveX = x
+        val aboveY = y - 1
+        val above = aboveY * s.width + aboveX
+        if (s.materialIds[above] != 0) return
+
+        // Count true 3×3 neighbors, not a linear index interval that crosses rows.
+        var nearby = 0
+        for (dy in -1..1) {
+            val ny = aboveY + dy
+            if (ny !in 0 until s.height) continue
+            for (dx in -1..1) {
+                if (dx == 0 && dy == 0) continue
+                val nx = aboveX + dx
+                if (nx in 0 until s.width && s.materialIds[ny * s.width + nx] == smokeId) {
+                    nearby++
+                }
             }
         }
-    }
-
-    private fun isFireSuppressed(s: MaterialState, i: Int): Boolean =
-        neighborIndices(s, i).any {
-            val id = s.materialIds[it]
-            id == 135 || id == 163 || id == 169 || id == 164
+        if (nearby < 3) {
+            s.materialIds[above] = smokeId
+            s.markActive(above)
+            s.temperatures[above] = max(90f, temperature * 0.5f)
+            s.ages[above] = 0
         }
+    }
 
     private fun reactAt(s: MaterialState, i: Int) {
         val id = s.materialIds[i]
