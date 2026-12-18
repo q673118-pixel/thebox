@@ -38,10 +38,12 @@ class ReactionEngine(
     // parameters, not laboratory ignition temperatures or fire predictions.
     private val fuelProfiles = mapOf(
         5 to FuelProfile(300f, 92, residueId = 28, charAfterTicks = 34, flameChance = 0.32f), // wood -> charcoal
+        26 to FuelProfile(300f, 42, residueId = 8, flameChance = 0.18f), // seeds
         16 to FuelProfile(340f, 110, residueId = 8, flameChance = 0.12f, burnTemperature = 720f), // coal
         17 to FuelProfile(230f, 30, residueId = 0, flameChance = 0.18f), // sulfur: no ash
         27 to FuelProfile(280f, 24, residueId = 8, flameChance = 0.42f), // sawdust
         28 to FuelProfile(340f, 100, residueId = 8, flameChance = 0.08f, burnTemperature = 760f), // charcoal
+        72 to FuelProfile(340f, 120, residueId = 8, flameChance = 0.08f, burnTemperature = 760f), // coal block
         31 to FuelProfile(260f, 72, residueId = 0, flameChance = 0.42f, burnTemperature = 690f), // oil
         46 to FuelProfile(210f, 65, residueId = 0, flameChance = 0.18f), // soft wax
         47 to FuelProfile(280f, 90, residueId = 28, flameChance = 0.2f), // resin
