@@ -23,6 +23,7 @@ class ReactionEngine(
     private val flammable = BooleanArray((definitions.maxOfOrNull { it.id } ?: 0) + 1)
     private val ignition = FloatArray(flammable.size) { Float.POSITIVE_INFINITY }
     private val heatCapacity = FloatArray(flammable.size) { 1f }
+    private val phase = IntArray(flammable.size) { -1 }
 
     private data class FuelProfile(
         val ignition: Float,
@@ -74,6 +75,7 @@ class ReactionEngine(
             flammable[material.id] = material.flammable
             ignition[material.id] = material.ignitionTemperature
             heatCapacity[material.id] = material.heatCapacity
+            phase[material.id] = material.phase.ordinal
         }
     }
 
@@ -103,7 +105,7 @@ class ReactionEngine(
                         }
                     }
                     10, 11, 14 -> reactAt(state, i)
-                    steamId -> if (state.temperatures[i] < 92f) change(state, i, waterId)
+                    steamId -> processSteam(state, i)
                     iceId -> if (state.temperatures[i] > 0f) change(state, i, waterId)
                     fireId -> processFire(state, i)
                     32 -> {
@@ -148,6 +150,75 @@ class ReactionEngine(
         }
     }
 
+
+    /**
+     * Water uses surface evaporation below its boiling point and a short
+     * boiling interval above it. Cell ages accumulate phase-change progress;
+     * this is a visual cellular approximation, not a CFD/thermodynamic solver.
+     */
+    private fun processWater(s: MaterialState, i: Int) {
+        val temperature = s.temperatures[i]
+        if (temperature <= 0f && registry[iceId] != null) {
+            change(s, i, iceId)
+            return
+        }
+
+        if (temperature >= evaporationTemperature && registry[steamId] != null) {
+            s.ages[i]++
+            if (s.ages[i] >= 5) {
+                change(s, i, steamId)
+                // Boiling consumes superheat: newly formed vapor starts near
+                // the phase boundary instead of retaining arbitrary excess heat.
+                s.temperatures[i] = evaporationTemperature
+                return
+            }
+        } else if (temperature > 20f && isExposedToGas(s, i)) {
+            s.ages[i]++
+            val requiredTicks = (4000f / (temperature - 20f))
+                .toInt().coerceIn(40, 800)
+            if (s.ages[i] >= requiredTicks && registry[steamId] != null) {
+                change(s, i, steamId)
+                s.temperatures[i] = (temperature - 15f).coerceAtLeast(20f)
+                return
+            }
+        } else {
+            s.ages[i] = 0
+        }
+
+        reactAt(s, i)
+    }
+
+    /**
+     * Vapor condenses on sufficiently cold material surfaces. It no longer
+     * turns back into liquid merely because its temperature is below 92°C.
+     */
+    private fun processSteam(s: MaterialState, i: Int) {
+        if (s.temperatures[i] >= 92f) return
+        var coldSurface = false
+        forEachNeighbor(s, i) { n ->
+            val neighborId = s.materialIds[n]
+            if (neighborId > 0 && neighborId < phase.size &&
+                (phase[neighborId] == MaterialPhase.SOLID.ordinal ||
+                    phase[neighborId] == MaterialPhase.LIQUID.ordinal) &&
+                s.temperatures[n] <= 10f) {
+                coldSurface = true
+            }
+        }
+        if (coldSurface) change(s, i, waterId)
+    }
+
+    private fun isExposedToGas(s: MaterialState, i: Int): Boolean {
+        val x = i % s.width
+        val y = i / s.width
+        if (x == 0 || x == s.width - 1 || y == 0 || y == s.height - 1) return true
+        var exposed = false
+        forEachNeighbor(s, i) { n ->
+            val id = s.materialIds[n]
+            if (id == 0 || (id < phase.size && id >= 0 &&
+                    phase[id] == MaterialPhase.GAS.ordinal)) exposed = true
+        }
+        return exposed
+    }
 
     /**
      * Explicit phase transitions for materials with a represented counterpart.
