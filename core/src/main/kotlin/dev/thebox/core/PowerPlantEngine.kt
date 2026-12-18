@@ -109,7 +109,7 @@ class PowerPlantEngine(
         var cooled = false
         fun transferCoolant(n: Int) {
             if (s.materialIds[n] != waterId || s.temperatures[i] <= s.temperatures[n]) return
-            val energy = ((s.temperatures[i] - s.temperatures[n]) * 0.08f)
+            val energy = ((s.temperatures[i] - s.temperatures[n]) * 0.55f)
                 .coerceIn(0f, 2f)
             if (energy <= 0f) return
             s.temperatures[i] -= energy * 0.7f
