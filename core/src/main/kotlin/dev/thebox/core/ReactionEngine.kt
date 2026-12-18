@@ -78,60 +78,76 @@ class ReactionEngine(
     }
 
     fun step(state: MaterialState) {
-        for (i in state.size - 1 downTo 0) {
-            val id = state.materialIds[i]
-            when (id) {
-                waterId -> {
-                    if (state.temperatures[i] >= evaporationTemperature && registry[steamId] != null) {
-                        change(state, i, steamId)
-                    } else if (state.temperatures[i] <= 0f && registry[iceId] != null) {
-                        change(state, i, iceId)
-                    } else {
+        // Reactions only need to visit chunks containing material. The count is
+        // snapshotted so cells emitted during this pass are processed next tick.
+        val activeCount = state.activeChunkCount
+        for (chunkPosition in activeCount - 1 downTo 0) {
+            val chunk = state.activeChunkIndexAt(chunkPosition)
+            val startX = state.chunkStartX(chunk)
+            val endX = state.chunkEndX(chunk)
+            val startY = state.chunkStartY(chunk)
+            val endY = state.chunkEndY(chunk)
+            for (y in endY - 1 downTo startY) {
+                val row = y * state.width
+                for (x in endX - 1 downTo startX) {
+                    val i = row + x
+                    val id = state.materialIds[i]
+                when (id) {
+                    waterId -> {
+                        if (state.temperatures[i] >= evaporationTemperature && registry[steamId] != null) {
+                            change(state, i, steamId)
+                        } else if (state.temperatures[i] <= 0f && registry[iceId] != null) {
+                            change(state, i, iceId)
+                        } else {
+                            reactAt(state, i)
+                        }
+                    }
+                    10, 11, 14 -> reactAt(state, i)
+                    steamId -> if (state.temperatures[i] < 92f) change(state, i, waterId)
+                    iceId -> if (state.temperatures[i] > 0f) change(state, i, waterId)
+                    fireId -> processFire(state, i)
+                    32 -> {
+                        state.temperatures[i] = max(state.temperatures[i], 1100f)
+                        heatFuelAroundLava(state, i)
                         reactAt(state, i)
                     }
+                    smokeId, 170 -> {
+                        state.ages[i]++
+                        if (state.ages[i] > 150) clear(state, i)
+                    }
+                    156 -> if (state.temperatures[i] > -78f) change(state, i, 135)
+                    166 -> if (state.temperatures[i] > -196f) change(state, i, 139)
+                    157 -> if (state.temperatures[i] > 58f) change(state, i, 46)
+                    158 -> if (state.temperatures[i] > 62f) change(state, i, 46)
+                    46 -> if (state.temperatures[i] < 48f) change(state, i, 158)
+                    165 -> if (state.temperatures[i] < 700f) change(state, i, 59)
+                    71 -> if (state.temperatures[i] > 0f) change(state, i, waterId)
+                    56 -> if (state.temperatures[i] >= 1400f) change(state, i, 50)
+                    50 -> if (state.temperatures[i] < 900f) change(state, i, 56)
+                    57 -> if (state.temperatures[i] >= 1538f) change(state, i, 165)
+                    58 -> if (state.temperatures[i] >= 1085f) change(state, i, 165)
+                    59 -> if (state.temperatures[i] >= 1538f) change(state, i, 165)
+                    60 -> if (state.temperatures[i] >= 1064f) change(state, i, 165)
+                    79 -> if (state.temperatures[i] >= 1668f) change(state, i, 165)
+                    81 -> if (state.temperatures[i] >= 660f) change(state, i, 165)
+                    144 -> if (state.temperatures[i] >= 420f) change(state, i, 165)
+                    145 -> if (state.temperatures[i] >= 327f) change(state, i, 165)
+                    146 -> if (state.temperatures[i] >= 1455f) change(state, i, 165)
+                    147 -> if (state.temperatures[i] >= 232f) change(state, i, 165)
+                    148 -> if (state.temperatures[i] >= 950f) change(state, i, 165)
+                    149 -> if (state.temperatures[i] >= 930f) change(state, i, 165)
+                    else -> {
+                        if (id == 129 || id == 32) reactAt(state, i)
+                        processPhaseChange(state, i)
+                        processFuel(state, i)
+                    }
                 }
-                10, 11, 14 -> reactAt(state, i)
-                steamId -> if (state.temperatures[i] < 92f) change(state, i, waterId)
-                iceId -> if (state.temperatures[i] > 0f) change(state, i, waterId)
-                fireId -> processFire(state, i)
-                32 -> {
-                    state.temperatures[i] = max(state.temperatures[i], 1100f)
-                    heatFuelAroundLava(state, i)
-                    reactAt(state, i)
-                }
-                smokeId, 170 -> {
-                    state.ages[i]++
-                    if (state.ages[i] > 150) clear(state, i)
-                }
-                156 -> if (state.temperatures[i] > -78f) change(state, i, 135)
-                166 -> if (state.temperatures[i] > -196f) change(state, i, 139)
-                157 -> if (state.temperatures[i] > 58f) change(state, i, 46)
-                158 -> if (state.temperatures[i] > 62f) change(state, i, 46)
-                46 -> if (state.temperatures[i] < 48f) change(state, i, 158)
-                165 -> if (state.temperatures[i] < 700f) change(state, i, 59)
-                71 -> if (state.temperatures[i] > 0f) change(state, i, waterId)
-                56 -> if (state.temperatures[i] >= 1400f) change(state, i, 50)
-                50 -> if (state.temperatures[i] < 900f) change(state, i, 56)
-                57 -> if (state.temperatures[i] >= 1538f) change(state, i, 165)
-                58 -> if (state.temperatures[i] >= 1085f) change(state, i, 165)
-                59 -> if (state.temperatures[i] >= 1538f) change(state, i, 165)
-                60 -> if (state.temperatures[i] >= 1064f) change(state, i, 165)
-                79 -> if (state.temperatures[i] >= 1668f) change(state, i, 165)
-                81 -> if (state.temperatures[i] >= 660f) change(state, i, 165)
-                144 -> if (state.temperatures[i] >= 420f) change(state, i, 165)
-                145 -> if (state.temperatures[i] >= 327f) change(state, i, 165)
-                146 -> if (state.temperatures[i] >= 1455f) change(state, i, 165)
-                147 -> if (state.temperatures[i] >= 232f) change(state, i, 165)
-                148 -> if (state.temperatures[i] >= 950f) change(state, i, 165)
-                149 -> if (state.temperatures[i] >= 930f) change(state, i, 165)
-                else -> {
-                    if (id == 129 || id == 32) reactAt(state, i)
-                    processPhaseChange(state, i)
-                    processFuel(state, i)
+    
                 }
             }
         }
     }
+
 
     /**
      * Explicit phase transitions for materials with a represented counterpart.
