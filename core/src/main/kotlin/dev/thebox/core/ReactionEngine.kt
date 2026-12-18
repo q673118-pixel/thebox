@@ -24,6 +24,49 @@ class ReactionEngine(
     private val ignition = FloatArray(flammable.size) { Float.POSITIVE_INFINITY }
     private val heatCapacity = FloatArray(flammable.size) { 1f }
 
+    private data class FuelProfile(
+        val ignition: Float,
+        val burnTicks: Int,
+        val smokeEvery: Int = 4,
+        val residueId: Int = 0,
+        val charAfterTicks: Int = 0,
+        val flameChance: Float = 0.24f,
+        val burnTemperature: Float = 620f
+    )
+
+    // Profiles are intentionally material-specific. Values are game-scale
+    // parameters, not laboratory ignition temperatures or fire predictions.
+    private val fuelProfiles = mapOf(
+        5 to FuelProfile(300f, 92, residueId = 28, charAfterTicks = 34, flameChance = 0.32f), // wood -> charcoal
+        16 to FuelProfile(340f, 110, residueId = 8, flameChance = 0.12f, burnTemperature = 720f), // coal
+        17 to FuelProfile(230f, 30, residueId = 0, flameChance = 0.18f), // sulfur: no ash
+        27 to FuelProfile(280f, 24, residueId = 8, flameChance = 0.42f), // sawdust
+        28 to FuelProfile(340f, 100, residueId = 8, flameChance = 0.08f, burnTemperature = 760f), // charcoal
+        31 to FuelProfile(260f, 72, residueId = 0, flameChance = 0.42f, burnTemperature = 690f), // oil
+        46 to FuelProfile(210f, 65, residueId = 0, flameChance = 0.18f), // soft wax
+        47 to FuelProfile(280f, 90, residueId = 28, flameChance = 0.2f), // resin
+        63 to FuelProfile(320f, 100, residueId = 28, flameChance = 0.16f), // rubber
+        64 to FuelProfile(320f, 82, residueId = 0, flameChance = 0.18f), // plastic
+        74 to FuelProfile(230f, 58, residueId = 8, flameChance = 0.36f), // cardboard
+        75 to FuelProfile(230f, 36, residueId = 8, flameChance = 0.44f), // paper
+        82 to FuelProfile(250f, 74, residueId = 28, flameChance = 0.24f), // fabric
+        83 to FuelProfile(270f, 88, residueId = 28, charAfterTicks = 42, flameChance = 0.2f), // bark
+        84 to FuelProfile(250f, 30, residueId = 8, flameChance = 0.42f), // leaves
+        85 to FuelProfile(250f, 38, residueId = 8, flameChance = 0.3f), // moss
+        126 to FuelProfile(250f, 72, residueId = 0, flameChance = 0.42f), // crude oil
+        127 to FuelProfile(230f, 32, residueId = 0, flameChance = 0.55f), // gasoline
+        128 to FuelProfile(260f, 34, residueId = 0, flameChance = 0.42f), // alcohol
+        136 to FuelProfile(300f, 26, residueId = 0, flameChance = 0.48f), // methane
+        137 to FuelProfile(290f, 30, residueId = 0, flameChance = 0.48f), // propane
+        151 to FuelProfile(310f, 92, residueId = 8, flameChance = 0.08f, burnTemperature = 760f), // coke
+        157 to FuelProfile(220f, 65, residueId = 0, flameChance = 0.18f), // paraffin
+        158 to FuelProfile(210f, 65, residueId = 0, flameChance = 0.18f), // wax
+        159 to FuelProfile(280f, 86, residueId = 28, flameChance = 0.14f), // leather
+        160 to FuelProfile(250f, 58, residueId = 8, flameChance = 0.24f), // wool
+        161 to FuelProfile(260f, 88, residueId = 28, charAfterTicks = 36, flameChance = 0.28f), // bamboo
+        162 to FuelProfile(230f, 30, residueId = 8, flameChance = 0.4f) // paper pulp
+    )
+
     init {
         definitions.forEach { material ->
             flammable[material.id] = material.flammable
@@ -100,41 +143,55 @@ class ReactionEngine(
             46 -> if (temperature < 48f) change(s, i, 158)
             156 -> if (temperature > -78f) change(s, i, 135)
             166 -> if (temperature > -196f) change(s, i, 139)
-            63 -> if (temperature > 180f) change(s, i, 88)
-            64 -> if (temperature > 170f) change(s, i, 88)
         }
     }
 
     /**
-     * Fuel stays visible while it heats and burns. Its age is the burn progress;
-     * the cell becomes ash only after sustained exposure above its ignition point.
+     * Material-specific combustion. Fuel is consumed only after sustained
+     * heating; residue depends on the material instead of becoming universal ash.
      */
     private fun processFuel(s: MaterialState, i: Int) {
         val id = s.materialIds[i]
         if (id !in flammable.indices || !flammable[id] || isFireSuppressed(s, i)) return
-        val lavaHeat = adjacentIndex(s, i, 32) >= 0
-        if (lavaHeat) s.temperatures[i] = max(s.temperatures[i], ignition[id] + 8f)
-        if (s.temperatures[i] < ignition[id]) {
-            // Cooling below ignition pauses the burn progression rather than deleting fuel.
+        val profile = fuelProfiles[id] ?: return
+        if (s.temperatures[i] < profile.ignition) {
             s.ages[i] = (s.ages[i] - 1).coerceAtLeast(0)
             return
         }
 
+        s.temperatures[i] = max(s.temperatures[i], profile.burnTemperature)
         s.ages[i]++
-        if (s.ages[i] == 1) emitFlame(s, i)
-        if (s.ages[i] % 3 == 0) emitSmoke(s, i % s.width, i / s.width, s.temperatures[i])
-        val burnDuration = when {
-            id == woodId -> 55
-            id == 126 || id == 127 || id == 128 || id == 136 || id == 137 -> 24
-            id == 157 || id == 158 -> 38
-            else -> 42
+        heatNeighbours(s, i)
+
+        if (s.ages[i] % profile.smokeEvery == 0) {
+            emitSmoke(s, i % s.width, i / s.width, s.temperatures[i])
         }
-        if (s.ages[i] >= burnDuration) {
+        if (s.ages[i] % 3 == 0) emitFlame(s, i, profile.flameChance)
+
+        // Cellulose/wood-like fuels pass through a glowing char stage.
+        if (profile.charAfterTicks > 0 && s.ages[i] == profile.charAfterTicks) {
             val x = i % s.width
             val y = i / s.width
-            change(s, i, if (registry[8] != null) 8 else 0)
-            s.temperatures[i] = max(100f, s.temperatures[i] * 0.72f)
+            change(s, i, profile.residueId)
+            s.temperatures[i] = max(520f, s.temperatures[i] * 0.88f)
             emitSmoke(s, x, y, s.temperatures[i])
+            return
+        }
+
+        if (s.ages[i] >= profile.burnTicks) {
+            val x = i % s.width
+            val y = i / s.width
+            val residue = when {
+                profile.residueId == 0 -> 0
+                // Paper, leaves and other light fuels leave only a fraction of
+                // their original cell as ash in this grid approximation.
+                id == 75 || id == 74 || id == 84 || id == 85 || id == 162 || id == 160 ->
+                    if (random.nextFloat() < 0.28f) profile.residueId else 0
+                else -> profile.residueId
+            }
+            change(s, i, residue)
+            s.temperatures[i] = if (residue == 0) 20f else max(180f, s.temperatures[i] * 0.58f)
+            emitSmoke(s, x, y, 150f)
         }
     }
 
@@ -146,7 +203,7 @@ class ReactionEngine(
         heatNeighbours(s, i)
         // A flame is a moving plume, not a static painted tile. Spawn a few
         // independent flame cells above and diagonally above the hot core.
-        if (s.ages[i] % 7 == 0) emitFlame(s, i)
+        if (s.ages[i] % 4 == 0) emitFlame(s, i, 0.22f)
 
         val water = adjacentIndex(s, i, waterId)
         if (water >= 0) {
@@ -173,7 +230,7 @@ class ReactionEngine(
         }
     }
 
-    private fun emitFlame(s: MaterialState, i: Int) {
+    private fun emitFlame(s: MaterialState, i: Int, chance: Float) {
         val x = i % s.width
         val y = i / s.width
         if (y == 0) return
@@ -183,7 +240,7 @@ class ReactionEngine(
             if (x + 1 < s.width) (y - 1) * s.width + x + 1 else -1
         )
         val target = candidates.filter { it >= 0 && s.materialIds[it] == 0 }.randomOrNull(random) ?: return
-        if (random.nextFloat() < 0.08f) {
+        if (random.nextFloat() < chance) {
             s.materialIds[target] = fireId
             s.temperatures[target] = 760f + random.nextInt(0, 180)
             s.ages[target] = 0
@@ -210,7 +267,10 @@ class ReactionEngine(
     }
 
     private fun isFireSuppressed(s: MaterialState, i: Int): Boolean =
-        neighborIndices(s, i).any { s.materialIds[it] == 135 || s.materialIds[it] == 163 || s.materialIds[it] == 169 }
+        neighborIndices(s, i).any {
+            val id = s.materialIds[it]
+            id == 135 || id == 163 || id == 169 || id == 164
+        }
 
     private fun reactAt(s: MaterialState, i: Int) {
         val id = s.materialIds[i]
