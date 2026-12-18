@@ -85,6 +85,45 @@ class CoreSimulationTest {
         assertTrue(s.temperatures[s.index(4, 0)] > 20f) // coolant absorbed heat
     }
 
+
+    @Test fun miniPlant25x50CompletesHeatSteamTurbineAndCoolingLoop() {
+        val s = MaterialState(25, 50, 500_000)
+        s.set(7, 20, 121)
+        s.set(8, 20, 182)
+        s.set(9, 20, 3)
+        s.set(10, 20, 183)
+        s.set(10, 19, 184)
+        s.set(10, 21, 185)
+        // Three direct coolant contacts plus a larger water reservoir.
+        s.set(9, 21, 3)
+        s.set(11, 21, 3)
+        s.set(10, 22, 3)
+        for (y in 22..25) for (x in 11..15) s.set(x, y, 3)
+        for (x in 11..16) s.set(x, 26, 171)
+        for (y in 21..25) s.set(16, y, 171)
+        for (x in 11..16) s.set(x, 20, 171)
+        // Pump and a connected decorative cooling-pipe loop.
+        s.set(14, 24, 181)
+        s.set(13, 24, 178)
+        s.set(12, 24, 178)
+        s.set(11, 24, 178)
+
+        val power = PowerPlantEngine()
+        val thermal = ThermalEngine(MaterialRegistry.DEFAULT)
+        val reactions = ReactionEngine(MaterialRegistry.DEFAULT)
+        repeat(1_600) { tick ->
+            if (tick % 4 == 0) thermal.step(s)
+            power.step(s)
+            reactions.step(s)
+        }
+
+        assertTrue(s.ages[s.index(10, 19)] > 0, "Generator did not accumulate output")
+        assertEquals(3, s.materialAt(9, 20), "Working water did not return from the condenser")
+        assertEquals(121, s.materialAt(7, 20), "Fuel cell did not remain stable")
+        assertTrue(s.temperatures[s.index(10, 21)] <= 45f, "Condenser exceeded its operating game-temperature")
+        assertTrue(s.temperatures[s.index(11, 21)] > 20f, "Coolant reservoir did not absorb condenser heat")
+    }
+
     @Test fun condenserReturnsSteamToWaterInTheGameCycle() {
         val s = MaterialState(2, 1)
         s.set(0, 0, 4, 100f)
