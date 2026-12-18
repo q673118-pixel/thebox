@@ -20,6 +20,8 @@ object IndustrialMaterialCatalog {
         MaterialDefinition(176, "Огнеупорная керамика", MaterialPhase.SOLID, 2.70f,
             color = 0xFFB66F50.toInt(), heatCapacity = 0.82f, conductivity = 0.18f),
         MaterialDefinition(177, "Промышленное стекло", MaterialPhase.SOLID, 2.50f,
-            color = 0xFF9ABBCB.toInt(), heatCapacity = 0.84f, conductivity = 0.62f)
+            color = 0xFF9ABBCB.toInt(), heatCapacity = 0.84f, conductivity = 0.62f),
+        MaterialDefinition(178, "Труба", MaterialPhase.SOLID, 7.80f,
+            color = 0xFF788A9A.toInt(), heatCapacity = 0.50f, conductivity = 0.44f)
     )
 }
