@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.key
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
@@ -33,16 +34,19 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 
+private const val MAX_SCENE_CELLS = 500_000
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SandboxScreen(restoreAutosave: Boolean = true) {
     val context = LocalContext.current
-    val width = 144
-    val height = 224
-    val state = remember {
-        if (restoreAutosave) runCatching { FsboxCodec.decode(File(context.filesDir, "autosave.fsbox").readBytes(), 50_000) }
-            .getOrElse { MaterialState(width, height, 50_000) }
-        else MaterialState(width, height, 50_000)
+    var state by remember {
+        mutableStateOf(
+            if (restoreAutosave) runCatching {
+                FsboxCodec.decode(File(context.filesDir, "autosave.fsbox").readBytes(), MAX_SCENE_CELLS)
+            }.getOrElse { MaterialState(144, 224, MAX_SCENE_CELLS) }
+            else MaterialState(144, 224, MAX_SCENE_CELLS)
+        )
     }
     val lock = remember { Any() }
     val revision = remember { AtomicLong(0L) }
@@ -61,6 +65,9 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     var showMenu by remember { mutableStateOf(false) }
     var showSaveProject by remember { mutableStateOf(false) }
     var showProjects by remember { mutableStateOf(false) }
+    var showCanvasSettings by remember { mutableStateOf(false) }
+    var canvasWidthInput by remember { mutableStateOf(state.width.toString()) }
+    var canvasHeightInput by remember { mutableStateOf(state.height.toString()) }
     var projectName by remember { mutableStateOf("Моя сцена") }
     val projectFiles = remember { mutableStateListOf<File>() }
     val scope = rememberCoroutineScope()
@@ -74,7 +81,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     val selectedMaterial = registry[selected] ?: registry.require(2)
 
     fun loadIntoCurrent(loaded: MaterialState) {
-        state.copyFromCentered(loaded)
+        state = loaded
         playing = false
         revision.incrementAndGet()
     }
@@ -91,7 +98,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
         if (uri != null) runCatching {
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: error("Не удалось прочитать файл")
-            val loaded = FsboxCodec.decode(bytes, 50_000)
+            val loaded = FsboxCodec.decode(bytes, MAX_SCENE_CELLS)
             loadIntoCurrent(loaded)
             Toast.makeText(context, "Сцена импортирована", Toast.LENGTH_SHORT).show()
         }.onFailure { Toast.makeText(context, "Ошибка импорта: ${it.message}", Toast.LENGTH_LONG).show() }
@@ -123,7 +130,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     }
 
 
-    LaunchedEffect(foreground) {
+    LaunchedEffect(foreground, state) {
         suspend fun persistScene() {
             withContext(Dispatchers.IO) {
                 val bytes = synchronized(lock) { FsboxCodec.encode(state) }
@@ -140,7 +147,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
         }
     }
 
-    LaunchedEffect(playing, speed, foreground) {
+    LaunchedEffect(playing, speed, foreground, state) {
         var nextTick = System.nanoTime()
         var simulationStep = 0
         while (playing && foreground) {
@@ -174,6 +181,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     }
 
     Column(Modifier.fillMaxSize().background(Color.Black)) {
+        key(state) {
         AndroidView(
             factory = { viewContext -> SandboxSurfaceView(viewContext, state, registry, lock, revision).apply {
                 setBrush(selected, brush, tool)
@@ -182,6 +190,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
             update = { it.setBrush(selected, brush, tool); it.setAnimating(playing && foreground) },
             modifier = Modifier.weight(1f).fillMaxWidth()
         )
+        }
 
         // Material dock: phase filters keep the full catalog reachable without
         // forcing the user to swipe through unrelated materials.
@@ -245,6 +254,12 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
             Box(Modifier.weight(1f)) {
                 SandboxToolTile("Меню", "⚙", false, Modifier.fillMaxWidth(), tileTint = Color(0xFF858585)) { showMenu = true }
                 DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                    DropdownMenuItem(text = { Text("Размер холста / настройки") }, onClick = {
+                        showMenu = false
+                        canvasWidthInput = state.width.toString()
+                        canvasHeightInput = state.height.toString()
+                        showCanvasSettings = true
+                    })
                     DropdownMenuItem(text = { Text("Новая сцена") }, onClick = {
                         showMenu = false; playing = false
                         synchronized(lock) { state.clear() }; revision.incrementAndGet()
@@ -266,6 +281,56 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
         }
     }
 
+
+    if (showCanvasSettings) {
+        AlertDialog(
+            onDismissRequest = { showCanvasSettings = false },
+            title = { Text("Размер холста") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Задайте ширину и высоту в клетках. Будет создан новый пустой холст.",
+                        style = MaterialTheme.typography.bodyMedium)
+                    OutlinedTextField(
+                        value = canvasWidthInput,
+                        onValueChange = { canvasWidthInput = it.filter(Char::isDigit).take(5) },
+                        label = { Text("Ширина") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = canvasHeightInput,
+                        onValueChange = { canvasHeightInput = it.filter(Char::isDigit).take(5) },
+                        label = { Text("Высота") },
+                        singleLine = true
+                    )
+                    Text("Лимит: $MAX_SCENE_CELLS клеток суммарно.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val newWidth = canvasWidthInput.toIntOrNull()
+                    val newHeight = canvasHeightInput.toIntOrNull()
+                    val valid = newWidth != null && newHeight != null &&
+                        newWidth in 1..4096 && newHeight in 1..4096 &&
+                        newWidth.toLong() * newHeight.toLong() <= MAX_SCENE_CELLS
+                    if (!valid) {
+                        Toast.makeText(context,
+                            "Недопустимый размер. Максимум $MAX_SCENE_CELLS клеток.",
+                            Toast.LENGTH_LONG).show()
+                    } else {
+                        playing = false
+                        state = MaterialState(newWidth!!, newHeight!!, MAX_SCENE_CELLS)
+                        revision.incrementAndGet()
+                        showCanvasSettings = false
+                    }
+                }) { Text("Создать холст") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCanvasSettings = false }) { Text("Отмена") }
+            }
+        )
+    }
 
     if (showSaveProject) {
         AlertDialog(
