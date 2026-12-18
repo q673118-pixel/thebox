@@ -27,7 +27,7 @@ class ReactionEngine(
     private data class FuelProfile(
         val ignition: Float,
         val burnTicks: Int,
-        val smokeEvery: Int = 4,
+        val smokeEvery: Int = 12,
         val residueId: Int = 0,
         val charAfterTicks: Int = 0,
         val flameChance: Float = 0.24f,
@@ -165,10 +165,12 @@ class ReactionEngine(
         s.ages[i]++
         heatNeighbours(s, i)
 
-        if (s.ages[i] % profile.smokeEvery == 0) {
+        // Smoke is a by-product, not a second expanding material cloud.
+        // Emit sparsely and only when the cell above is empty.
+        if (s.ages[i] % profile.smokeEvery == 0 && random.nextFloat() < 0.35f) {
             emitSmoke(s, i % s.width, i / s.width, s.temperatures[i])
         }
-        if (s.ages[i] % 3 == 0) emitFlame(s, i, profile.flameChance)
+        if (s.ages[i] % 5 == 0) emitFlame(s, i, profile.flameChance * 0.55f)
 
         // Cellulose/wood-like fuels pass through a glowing char stage.
         if (profile.charAfterTicks > 0 && s.ages[i] == profile.charAfterTicks) {
@@ -203,9 +205,8 @@ class ReactionEngine(
         val x = i % s.width
         val y = i / s.width
         heatNeighbours(s, i)
-        // A flame is a moving plume, not a static painted tile. Spawn a few
-        // independent flame cells above and diagonally above the hot core.
-        if (s.ages[i] % 4 == 0) emitFlame(s, i, 0.22f)
+        // Flame cells move as a plume in PhysicsEngine. They must not clone
+        // themselves: recursive emission caused exponential fire growth.
 
         val water = adjacentIndex(s, i, waterId)
         if (water >= 0) {
@@ -224,11 +225,11 @@ class ReactionEngine(
 
         // Flames are short-lived heat sources. Fuel is ignited by reaching its
         // own temperature threshold; it is never replaced by a flame instantly.
-        val lifetime = max(36, fireLifetimeTicks * 3)
+        val lifetime = max(18, fireLifetimeTicks)
         if (s.ages[i] >= lifetime) {
             change(s, i, smokeId)
             s.temperatures[i] = 90f
-            emitSmoke(s, x, y, 100f)
+            if (random.nextFloat() < 0.25f) emitSmoke(s, x, y, 100f)
         }
     }
 
@@ -262,9 +263,15 @@ class ReactionEngine(
         if (y <= 0) return
         val above = (y - 1) * s.width + x
         if (s.materialIds[above] == 0) {
-            s.materialIds[above] = smokeId
-            s.temperatures[above] = max(90f, temperature * 0.5f)
-            s.ages[above] = 0
+            // Keep smoke visually present but prevent dense, runaway clouds.
+            val localSmoke = (above - s.width - 1).coerceAtLeast(0)
+            var nearby = 0
+            for (k in localSmoke..above) if (s.materialIds[k] == smokeId) nearby++
+            if (nearby < 3) {
+                s.materialIds[above] = smokeId
+                s.temperatures[above] = max(90f, temperature * 0.5f)
+                s.ages[above] = 0
+            }
         }
     }
 
