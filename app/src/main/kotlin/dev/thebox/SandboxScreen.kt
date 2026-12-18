@@ -52,6 +52,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     val revision = remember { AtomicLong(0L) }
     val registry = remember { MaterialRegistry.DEFAULT }
     val physics = remember { PhysicsEngine(registry) }
+    val hydrostatic = remember { HydrostaticPressureEngine() }
     val thermal = remember { ThermalEngine(registry) }
     val cooling = remember { CoolingCirculationEngine() }
     val powerPlant = remember { PowerPlantEngine() }
@@ -167,6 +168,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
                         val versionBefore = state.mutationVersion
                         repeat(speed) {
                             physics.step(state)
+                            hydrostatic.step(state)
                             if (simulationStep % 3 == 0) mixing.step(state)
                             if (simulationStep % 4 == 0) thermal.step(state)
                             cooling.step(state)
