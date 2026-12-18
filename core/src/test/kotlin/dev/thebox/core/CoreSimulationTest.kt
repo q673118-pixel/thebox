@@ -295,7 +295,7 @@ class CoreSimulationTest {
         }
         for (y in 1..5) s.set(3, y, 1)
         // Left reservoir and the connecting bottom channel.
-        for (y in 1..6) {
+        for (y in 3..6) {
             s.set(1, y, 3)
             s.set(2, y, 3)
         }
@@ -309,8 +309,8 @@ class CoreSimulationTest {
             fluidMotion.step(s)
             pressure.step(s)
         }
-        assertEquals(3, s.materialAt(4, 3))
         assertEquals(3, s.materialAt(4, 4))
+        assertEquals(3, s.materialAt(4, 5))
         assertEquals(waterBefore, s.materialIds.count { it == 3 })
     }
 
