@@ -172,10 +172,20 @@ class ReactionEngine(
      * bounded and only drives the sandbox heat-transfer loop.
      */
     private fun heatUranium(s: MaterialState, i: Int) {
-        if (isCooledByWaterOrFlow(s, i)) {
+        if (hasAdjacentWater(s, i) || hasAdjacentCoolingFlow(s, i)) {
             if (s.ages[i] != 0) { s.ages[i] = 0; s.markDirty() }
             s.temperatures[i] = (s.temperatures[i] - 1.2f).coerceAtLeast(20f)
             s.markDirty()
+            return
+        }
+        if (hasAdjacentSteamGenerator(s, i)) {
+            // The coupled steam-generator path is a heat sink. Keep the fuel
+            // stable while allowing heat to enter the generator and water via
+            // ThermalEngine; do not replace that transfer with a timer.
+            s.ages[i] = 0
+            s.temperatures[i] = (s.temperatures[i] + 0.9f).coerceAtMost(220f)
+            s.markDirty()
+            heatNeighbours(s, i)
             return
         }
         s.ages[i] = (s.ages[i] + 1).coerceAtMost(300)
