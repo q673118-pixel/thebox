@@ -28,6 +28,33 @@ class CoreSimulationTest {
         assertEquals(2, s.materialAt(1, 1))
     }
 
+    @Test fun everyMovableMaterialHasItsOwnPhaseBasedMovementRate() {
+        val materials = MaterialRegistry.DEFAULT.all()
+        val powders = materials.filter { it.phase == MaterialPhase.POWDER }
+        val liquids = materials.filter { it.phase == MaterialPhase.LIQUID }
+        val gases = materials.filter { it.phase == MaterialPhase.GAS }
+        assertTrue(powders.all { it.movementSpeed > 0f })
+        assertTrue(liquids.all { it.movementSpeed > 0f })
+        assertTrue(gases.all { it.movementSpeed > 0f })
+        assertTrue(powders.map { it.movementSpeed }.distinct().size > 1)
+        assertTrue(liquids.map { it.movementSpeed }.distinct().size > 1)
+        assertTrue(gases.map { it.movementSpeed }.distinct().size > 1)
+        assertTrue(materials.filter { it.phase == MaterialPhase.SOLID }.all { it.movementSpeed == 0f })
+    }
+
+    @Test fun zeroMobilityPowderRemainsInPlace() {
+        val stillSand = MaterialDefinition(
+            id = 2, name = "Still sand", phase = MaterialPhase.POWDER,
+            density = 1.6f, movementSpeed = 0f
+        )
+        val registry = MaterialRegistry(listOf(stillSand))
+        val state = MaterialState(3, 3)
+        state.set(1, 0, 2)
+        repeat(20) { PhysicsEngine(registry, Random(it)).step(state) }
+        assertEquals(2, state.materialAt(1, 0))
+        assertEquals(0, state.materialAt(1, 1))
+    }
+
     @Test fun waterEvaporatesAboveThreshold() {
         val s = MaterialState(2, 2); s.set(0, 0, 3, 120f)
         ReactionEngine(MaterialRegistry.DEFAULT).step(s)
