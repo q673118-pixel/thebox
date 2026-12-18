@@ -27,6 +27,9 @@ class SandboxSurfaceView(
 ) : View(context) {
     private val bitmap = Bitmap.createBitmap(state.width, state.height, Bitmap.Config.ARGB_8888)
     private val pixels = IntArray(state.size)
+    // Cached while the bitmap is rebuilt; particle rendering never rescans the grid.
+    private val fireSourceIndices = IntArray(state.size)
+    private var fireSourceCount = 0
     private val paint = Paint().apply { isFilterBitmap = false; isDither = false }
     private val colorById = IntArray((registry.all().maxOfOrNull { it.id } ?: 0) + 1).also { colors ->
         registry.all().forEach { if (it.id in colors.indices) colors[it.id] = it.color }
@@ -80,8 +83,10 @@ class SandboxSurfaceView(
                 val ids = state.materialIds
                 val temperatures = state.temperatures
                 val ages = state.ages
+                fireSourceCount = 0
                 for (i in ids.indices) {
                     val id = ids[i]
+                    if (id == 6) fireSourceIndices[fireSourceCount++] = i
                     if (id == 0) {
                         pixels[i] = 0xFF897875.toInt()
                         continue
@@ -146,25 +151,20 @@ class SandboxSurfaceView(
      * cellular material grid, so sparks do not become permanent fire cells.
      */
     private fun drawFireParticles(canvas: Canvas) {
-        synchronized(stateLock) {
-            val ids = state.materialIds
-            var checked = 0
-            for (i in ids.indices) {
-                if (ids[i] != 6) continue
-                checked++
-                if (checked % 4 != 0 || particleRandom.nextFloat() > 0.018f) continue
-                val slot = particleCursor
-                particleCursor = (particleCursor + 1) % particleX.size
-                particleX[slot] = (i % state.width) + particleRandom.nextFloat()
-                particleY[slot] = (i / state.width) + particleRandom.nextFloat() * 0.65f
-                particleVX[slot] = (particleRandom.nextFloat() - 0.5f) * 0.42f
-                particleVY[slot] = -0.25f - particleRandom.nextFloat() * 0.65f
-                particleLife[slot] = 9 + particleRandom.nextInt(15)
-                particleColor[slot] = when (particleRandom.nextInt(3)) {
-                    0 -> 0xFFFFE58A.toInt()
-                    1 -> 0xFFFF9A32.toInt()
-                    else -> 0xFFE94B24.toInt()
-                }
+        for (source in 0 until fireSourceCount step 4) {
+            if (particleRandom.nextFloat() > 0.018f) continue
+            val i = fireSourceIndices[source]
+            val slot = particleCursor
+            particleCursor = (particleCursor + 1) % particleX.size
+            particleX[slot] = (i % state.width) + particleRandom.nextFloat()
+            particleY[slot] = (i / state.width) + particleRandom.nextFloat() * 0.65f
+            particleVX[slot] = (particleRandom.nextFloat() - 0.5f) * 0.42f
+            particleVY[slot] = -0.25f - particleRandom.nextFloat() * 0.65f
+            particleLife[slot] = 9 + particleRandom.nextInt(15)
+            particleColor[slot] = when (particleRandom.nextInt(3)) {
+                0 -> 0xFFFFE58A.toInt()
+                1 -> 0xFFFF9A32.toInt()
+                else -> 0xFFE94B24.toInt()
             }
         }
 
