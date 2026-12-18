@@ -301,7 +301,7 @@ class ReactionEngine(
 
     private fun reactAt(s: MaterialState, i: Int) {
         val id = s.materialIds[i]
-        for (n in neighborIndices(s, i)) {
+        forEachNeighbor(s, i) { n ->
             val other = s.materialIds[n]
             if (id == 129 && other == 130) {
                 change(s, i, waterId); change(s, n, waterId)
@@ -335,29 +335,42 @@ class ReactionEngine(
 
     private fun heatNeighbours(s: MaterialState, i: Int) {
         val source = s.temperatures[i]
-        for (n in neighborIndices(s, i)) {
+        forEachNeighbor(s, i) { n ->
             val id = s.materialIds[n]
-            if (id == 0) continue
-            val capacity = heatCapacity.getOrElse(id) { 1f }.coerceAtLeast(0.1f)
-            val difference = source - s.temperatures[n]
-            val transfer = (difference * 0.035f / capacity).coerceIn(0f, 18f)
-            s.temperatures[n] += transfer
+            if (id != 0) {
+                val capacity = heatCapacity.getOrElse(id) { 1f }.coerceAtLeast(0.1f)
+                val difference = source - s.temperatures[n]
+                val transfer = (difference * 0.035f / capacity).coerceIn(0f, 18f)
+                s.temperatures[n] += transfer
+            }
         }
     }
 
-    private fun adjacentIndex(s: MaterialState, i: Int, id: Int): Int =
-        neighborIndices(s, i).firstOrNull { s.materialIds[it] == id } ?: -1
+    private fun adjacentIndex(s: MaterialState, i: Int, id: Int): Int {
+        var found = -1
+        forEachNeighbor(s, i) { n ->
+            if (found == -1 && s.materialIds[n] == id) found = n
+        }
+        return found
+    }
 
-    private fun neighborIndices(s: MaterialState, i: Int): IntArray {
+    private fun isFireSuppressed(s: MaterialState, i: Int): Boolean {
+        var suppressed = false
+        forEachNeighbor(s, i) { n ->
+            val id = s.materialIds[n]
+            if (id == 135 || id == 163 || id == 169 || id == 164) suppressed = true
+        }
+        return suppressed
+    }
+
+    /** Inline neighbor traversal avoids allocating an IntArray for each hot cell. */
+    private inline fun forEachNeighbor(s: MaterialState, i: Int, action: (Int) -> Unit) {
         val x = i % s.width
         val y = i / s.width
-        val result = IntArray(4)
-        var count = 0
-        if (x > 0) result[count++] = i - 1
-        if (x + 1 < s.width) result[count++] = i + 1
-        if (y > 0) result[count++] = i - s.width
-        if (y + 1 < s.height) result[count++] = i + s.width
-        return result.copyOf(count)
+        if (x > 0) action(i - 1)
+        if (x + 1 < s.width) action(i + 1)
+        if (y > 0) action(i - s.width)
+        if (y + 1 < s.height) action(i + s.width)
     }
 
     private fun change(s: MaterialState, i: Int, id: Int) {
