@@ -83,6 +83,25 @@ class CoreSimulationTest {
         assertEquals(0, s.ages[0])
     }
 
+    @Test fun uraniumCollapseExpandsInTimedRingsInsteadOfClearingAtOnce() {
+        val s = MaterialState(7, 7)
+        for (y in 0 until 7) for (x in 0 until 7) s.set(x, y, 1)
+        s.set(3, 3, 179)
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT)
+
+        repeat(100) { engine.step(s) }
+        assertEquals(179, s.materialAt(3, 3))
+        assertEquals(1, s.materialAt(4, 3))
+        assertEquals(1, s.materialAt(5, 3))
+
+        engine.step(s)
+        assertEquals(0, s.materialAt(4, 3))
+        assertEquals(1, s.materialAt(5, 3))
+
+        repeat(4) { engine.step(s) }
+        assertEquals(0, s.materialAt(5, 3))
+    }
+
     @Test fun waterSolidifiesMoltenUranium() {
         val s = MaterialState(2, 1); s.set(0, 0, 179); s.set(1, 0, 3)
         ReactionEngine(MaterialRegistry.DEFAULT).step(s)
