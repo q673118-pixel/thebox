@@ -19,5 +19,5 @@ Android falling-sand sandbox built with Kotlin, Jetpack Compose and a compact gr
 ## Known limitations
 - Material entries do not all have unique chemical reaction networks; reaction coverage is incremental.
 - The simulation is a game model, not a real chemistry simulator.
-- Full chunk-based incremental rendering, advanced selection/undo, visualization overlays and device profiling remain future work.
+- Chunk-based simulation skips empty regions; incremental chunk rendering, advanced selection/undo, visualization overlays and on-device profiling remain future work.
 - CI Release APK is debug-signed for install testing. It is not a Play Store production-signed release.
