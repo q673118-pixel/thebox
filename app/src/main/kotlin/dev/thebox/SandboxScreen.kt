@@ -159,106 +159,68 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF0B0D12)).padding(horizontal = 10.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.weight(1f)) {
-                Text("TheBox", style = MaterialTheme.typography.titleLarge, color = Color(0xFFF2F3F7))
-                Text("${state.width} × ${state.height}  ·  ${if (playing) "СИМУЛЯЦИЯ" else "ПАУЗА"}",
-                    style = MaterialTheme.typography.labelSmall, color = Color(0xFF8B93A4))
-            }
-            FilledTonalButton(onClick = { playing = !playing }, contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp)) {
-                Text(if (playing && foreground) "Ⅱ" else "▶")
-            }
-            Spacer(Modifier.width(6.dp))
-            OutlinedButton(onClick = { showMenu = true }, contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp)) {
-                Text("⋮")
-            }
-            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                DropdownMenuItem(text = { Text("Один шаг") }, onClick = {
-                    showMenu = false
-                    playing = false
-                    synchronized(lock) { physics.step(state); mixing.step(state); thermal.step(state); reactions.step(state) }
-                    revision.incrementAndGet()
-                })
-                DropdownMenuItem(text = { Text("Очистить поле") }, onClick = {
-                    showMenu = false
-                    synchronized(lock) { state.clear() }
-                    revision.incrementAndGet()
-                })
-                DropdownMenuItem(text = { Text("Импортировать .fsbox") }, onClick = {
-                    showMenu = false
-                    importLauncher.launch(arrayOf("*/*"))
-                })
-                DropdownMenuItem(text = { Text("Экспортировать .fsbox") }, onClick = {
-                    showMenu = false
-                    exportLauncher.launch("TheBox-scene.fsbox")
-                })
-                DropdownMenuItem(text = { Text("Сохранить проект") }, onClick = { showMenu = false; showSaveProject = true })
-                DropdownMenuItem(text = { Text("Мои проекты") }, onClick = {
-                    showMenu = false
-                    projectFiles.clear()
-                    projectFiles.addAll(SceneProjectStore.list(context))
-                    showProjects = true
-                })
-            }
-        }
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        // The simulation is the main screen: full-bleed canvas above a fixed
+        // three-row material/action palette, similar to the reference layout.
+        AndroidView(
+            factory = { viewContext -> SandboxSurfaceView(viewContext, state, registry, lock, revision).apply {
+                setBrush(selected, brush, tool)
+                setAnimating(playing && foreground)
+            } },
+            update = { it.setBrush(selected, brush, tool); it.setAnimating(playing && foreground) },
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        )
 
-        Spacer(Modifier.height(7.dp))
-        Surface(
-            Modifier.weight(1f).fillMaxWidth(),
-            color = Color(0xFF111722),
-            shape = RoundedCornerShape(16.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF283344))
+        Column(
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF242424)).padding(1.dp)
         ) {
-            AndroidView(
-                factory = { viewContext -> SandboxSurfaceView(viewContext, state, registry, lock, revision).apply {
-                    setBrush(selected, brush, tool)
-                    setAnimating(playing && foreground)
-                } },
-                update = { it.setBrush(selected, brush, tool); it.setAnimating(playing && foreground) },
-                modifier = Modifier.fillMaxSize().padding(3.dp)
-            )
-        }
-
-        Spacer(Modifier.height(6.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-                SandboxToolTile("Материалы", "▦", showMaterials, Modifier.weight(1f)) { showMaterials = true }
-                SandboxToolTile(if (playing) "Пауза" else "Пуск", if (playing) "Ⅱ" else "▶", false, Modifier.weight(1f)) { playing = !playing }
-                SandboxToolTile("Шаг", "›", false, Modifier.weight(1f)) {
-                    playing = false
-                    synchronized(lock) { physics.step(state); mixing.step(state); thermal.step(state); reactions.step(state) }
-                    revision.incrementAndGet()
-                }
-                SandboxToolTile("Очистить", "⌫", false, Modifier.weight(1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(1.dp), modifier = Modifier.fillMaxWidth()) {
+                SandboxToolTile("Новая", "▤", false, Modifier.weight(1f), tileTint = Color(0xFF858585)) {
                     playing = false
                     synchronized(lock) { state.clear() }
                     revision.incrementAndGet()
                 }
-                SandboxToolTile("Импорт", "⇩", false, Modifier.weight(1f)) { importLauncher.launch(arrayOf("*/*")) }
-                SandboxToolTile("Экспорт", "⇧", false, Modifier.weight(1f)) { exportLauncher.launch("TheBox-scene.fsbox") }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-                listOf(2 to "Песок", 3 to "Вода", 1 to "Камень", 6 to "Огонь", 55 to "Лёд", 88 to "Дым").forEach { (id, label) ->
-                    val material = registry[id]
-                    SandboxToolTile(label, "●", selected == id, Modifier.weight(1f),
-                        swatch = material?.color?.let { Color(it) }) {
-                        selected = id
-                        tool = PaintTool.BRUSH
+                Box(Modifier.weight(1f)) {
+                    SandboxToolTile("Меню", "⚙", false, Modifier.fillMaxWidth(), tileTint = Color(0xFF858585)) { showMenu = true }
+                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                        DropdownMenuItem(text = { Text("Один шаг") }, onClick = {
+                            showMenu = false; playing = false
+                            synchronized(lock) { physics.step(state); mixing.step(state); thermal.step(state); reactions.step(state) }
+                            revision.incrementAndGet()
+                        })
+                        DropdownMenuItem(text = { Text("Импортировать .fsbox") }, onClick = { showMenu = false; importLauncher.launch(arrayOf("*/*")) })
+                        DropdownMenuItem(text = { Text("Экспортировать .fsbox") }, onClick = { showMenu = false; exportLauncher.launch("TheBox-scene.fsbox") })
+                        DropdownMenuItem(text = { Text("Сохранить проект") }, onClick = { showMenu = false; showSaveProject = true })
+                        DropdownMenuItem(text = { Text("Мои проекты") }, onClick = {
+                            showMenu = false; projectFiles.clear(); projectFiles.addAll(SceneProjectStore.list(context)); showProjects = true
+                        })
                     }
                 }
+                SandboxToolTile("Материалы", "☷", showMaterials, Modifier.weight(1f), tileTint = Color(0xFFF2F2F2)) { showMaterials = true }
+                SandboxToolTile("Камень", "◆", selected == 1, Modifier.weight(1f), tileTint = Color(0xFFF2F2F2)) { selected = 1; tool = PaintTool.BRUSH }
+                SandboxToolTile("Песок", "▰", selected == 2, Modifier.weight(1f), tileTint = Color(0xFFF2F2F2)) { selected = 2; tool = PaintTool.BRUSH }
+                SandboxToolTile("Лёд", "❄", selected == 55, Modifier.weight(1f), tileTint = Color(0xFF70D9F2)) { selected = 55; tool = PaintTool.BRUSH }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-                SandboxToolTile("Кисть", "✎", tool == PaintTool.BRUSH, Modifier.weight(1f)) { tool = PaintTool.BRUSH }
-                SandboxToolTile("Ластик", "⌁", tool == PaintTool.ERASER, Modifier.weight(1f)) { tool = PaintTool.ERASER }
-                SandboxToolTile("−", "−", false, Modifier.weight(0.7f)) { brush = (brush - 1).coerceAtLeast(1) }
-                SandboxToolTile("Размер $brush", "●", false, Modifier.weight(1.4f)) { brush = if (brush >= 14) 1 else brush + 1 }
-                SandboxToolTile("+", "+", false, Modifier.weight(0.7f)) { brush = (brush + 1).coerceAtMost(14) }
-                SandboxToolTile("Проекты", "▤", false, Modifier.weight(1f)) {
-                    projectFiles.clear()
-                    projectFiles.addAll(SceneProjectStore.list(context))
-                    showProjects = true
+            Row(horizontalArrangement = Arrangement.spacedBy(1.dp), modifier = Modifier.fillMaxWidth()) {
+                SandboxToolTile(if (playing) "Пауза" else "Пуск", if (playing) "Ⅱ" else "▶", false, Modifier.weight(1f), tileTint = Color(0xFF858585)) { playing = !playing }
+                SandboxToolTile("Шаг", "›", false, Modifier.weight(1f), tileTint = Color(0xFF858585)) {
+                    playing = false
+                    synchronized(lock) { physics.step(state); mixing.step(state); thermal.step(state); reactions.step(state) }
+                    revision.incrementAndGet()
                 }
+                SandboxToolTile("Вода", "💧", selected == 3, Modifier.weight(1f), tileTint = Color(0xFF70D9F2)) { selected = 3; tool = PaintTool.BRUSH }
+                SandboxToolTile("Огонь", "♨", selected == 6, Modifier.weight(1f), tileTint = Color(0xFFFF941B)) { selected = 6; tool = PaintTool.BRUSH }
+                SandboxToolTile("Дым", "〰", selected == 88, Modifier.weight(1f), tileTint = Color(0xFFB8B8B8)) { selected = 88; tool = PaintTool.BRUSH }
+                SandboxToolTile("Масло", "◉", selected == 31, Modifier.weight(1f), tileTint = Color(0xFFE8C44A)) { selected = 31; tool = PaintTool.BRUSH }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(1.dp), modifier = Modifier.fillMaxWidth()) {
+                SandboxToolTile("Сохранить", "▣", false, Modifier.weight(1f), tileTint = Color(0xFF858585)) { showSaveProject = true }
+                SandboxToolTile("Ластик", "▱", tool == PaintTool.ERASER, Modifier.weight(1f), tileTint = Color(0xFFB9C7CD)) { tool = PaintTool.ERASER }
+                SandboxToolTile("Кисть", "✎", tool == PaintTool.BRUSH, Modifier.weight(1f), tileTint = Color(0xFFB9C7CD)) { tool = PaintTool.BRUSH }
+                SandboxToolTile("−", "−", false, Modifier.weight(1f), tileTint = Color(0xFF858585)) { brush = (brush - 1).coerceAtLeast(1) }
+                SandboxToolTile("$brush", "●", false, Modifier.weight(1f), tileTint = Color(0xFFF2F2F2)) { brush = if (brush >= 14) 1 else brush + 1 }
+                SandboxToolTile("+", "+", false, Modifier.weight(1f), tileTint = Color(0xFF858585)) { brush = (brush + 1).coerceAtMost(14) }
             }
         }
     }
@@ -389,24 +351,25 @@ private fun SandboxToolTile(
     selected: Boolean,
     modifier: Modifier = Modifier,
     swatch: Color? = null,
+    tileTint: Color = Color(0xFFF2F2F2),
     onClick: () -> Unit
 ) {
     val tileColor by animateColorAsState(
-        targetValue = if (selected) Color(0xFF39445D) else Color(0xFF1B222E),
+        targetValue = if (selected) Color(0xFF70D9F2) else tileTint,
         animationSpec = tween(durationMillis = 160),
         label = "toolTileColor"
     )
     val strokeColor by animateColorAsState(
-        targetValue = if (selected) Color(0xFF9B8CFF) else Color(0xFF303746),
+        targetValue = Color(0xFF292929),
         animationSpec = tween(durationMillis = 160),
         label = "toolTileBorder"
     )
     Surface(
         onClick = onClick,
-        modifier = modifier.height(54.dp),
+        modifier = modifier.height(62.dp),
         color = tileColor,
         contentColor = Color(0xFFF0F1F6),
-        shape = RoundedCornerShape(9.dp),
+        shape = RoundedCornerShape(0.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, strokeColor)
     ) {
         Column(
@@ -414,8 +377,8 @@ private fun SandboxToolTile(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.fillMaxSize().padding(horizontal = 2.dp)
         ) {
-            Text(glyph, color = swatch ?: Color(0xFFE7E8EF), style = MaterialTheme.typography.titleMedium)
-            Text(label, color = Color(0xFFCFD3DE), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            Text(glyph, color = swatch ?: Color(0xFF20252A), style = MaterialTheme.typography.titleLarge)
+            Text(label, color = Color(0xFF20252A), style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
     }
 }
