@@ -145,8 +145,9 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
         while (playing && foreground) {
             val now = System.nanoTime()
             if (now >= nextTick) {
-                withContext(Dispatchers.Default) {
+                val stateChanged = withContext(Dispatchers.Default) {
                     synchronized(lock) {
+                        val versionBefore = state.mutationVersion
                         repeat(speed) {
                             physics.step(state)
                             if (simulationStep % 3 == 0) mixing.step(state)
@@ -154,13 +155,19 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
                             reactions.step(state)
                             simulationStep++
                         }
+                        state.mutationVersion != versionBefore
                     }
                 }
-                revision.incrementAndGet()
+                if (stateChanged) revision.incrementAndGet()
                 nextTick += 50_000_000L
-                if (now - nextTick > 200_000_000L) nextTick = now
+                val afterStep = System.nanoTime()
+                if (afterStep - nextTick > 200_000_000L) nextTick = afterStep
+            } else {
+                // Sleep until the next 20 Hz simulation tick instead of waking
+                // the coroutine 250 times per second to poll a deadline.
+                val waitMillis = ((nextTick - now) / 1_000_000L).coerceIn(1L, 50L)
+                delay(waitMillis)
             }
-            delay(4)
         }
     }
 
