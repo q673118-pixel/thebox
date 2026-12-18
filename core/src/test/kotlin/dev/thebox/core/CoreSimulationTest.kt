@@ -64,6 +64,7 @@ class CoreSimulationTest {
         s.set(4, 1, 184)
         s.set(3, 0, 185)
         s.set(4, 0, 3) // coolant reservoir absorbs condenser heat
+        s.set(2, 0, 3)
         val power = PowerPlantEngine()
         val thermal = ThermalEngine(MaterialRegistry.DEFAULT)
         val reactions = ReactionEngine(MaterialRegistry.DEFAULT)
