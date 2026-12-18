@@ -7,12 +7,14 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
     private val phase = IntArray((definitions.maxOfOrNull { it.id } ?: 0) + 1)
     private val density = FloatArray(phase.size)
     private val viscosity = FloatArray(phase.size)
+    private val movementSpeed = FloatArray(phase.size)
 
     init {
         definitions.forEach {
             phase[it.id] = it.phase.ordinal
             density[it.id] = it.density
             viscosity[it.id] = it.viscosity
+            movementSpeed[it.id] = it.movementSpeed
         }
     }
 
@@ -30,8 +32,8 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
                 val id = state.materialIds[i]
                 if (id <= 0 || id >= phase.size) continue
                 when (phase[id]) {
-                    MaterialPhase.POWDER.ordinal -> moveFalling(state, x, y, id)
-                    MaterialPhase.LIQUID.ordinal -> moveLiquid(state, x, y, id)
+                    MaterialPhase.POWDER.ordinal -> if (random.nextFloat() < movementSpeed[id]) moveFalling(state, x, y, id)
+                    MaterialPhase.LIQUID.ordinal -> if (random.nextFloat() < movementSpeed[id]) moveLiquid(state, x, y, id)
                 }
             }
         }
@@ -47,7 +49,7 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
                 val i = y * w + x
                 val id = state.materialIds[i]
                 if (id > 0 && id < phase.size && phase[id] == MaterialPhase.GAS.ordinal &&
-                    density[id] <= 0.0012f) moveGas(state, x, y, -1)
+                    density[id] <= 0.0012f && random.nextFloat() < movementSpeed[id]) moveGas(state, x, y, -1)
             }
         }
         for (y in h - 2 downTo 0) {
@@ -57,7 +59,7 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
                 val i = y * w + x
                 val id = state.materialIds[i]
                 if (id > 0 && id < phase.size && phase[id] == MaterialPhase.GAS.ordinal &&
-                    density[id] > 0.0012f) moveGas(state, x, y, 1)
+                    density[id] > 0.0012f && random.nextFloat() < movementSpeed[id]) moveGas(state, x, y, 1)
             }
         }
     }
