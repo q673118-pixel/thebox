@@ -175,7 +175,7 @@ class SandboxSurfaceView(
                     id == 185 -> shade(blend(base, 0xFF72CBEF.toInt(), 0.38f),
                         if (((x + y) and 3) == 0) 1.12f else 0.96f)
                     id == 186 -> {
-                        val particleAge = (snapshotAges[i] ushr 3).coerceIn(0, 28)
+                        val particleAge = ((snapshotAges[i] and 0xFF) ushr 3).coerceIn(0, 28)
                         val fade = 1f - particleAge / 28f
                         val hot = if (particleAge < 5) 0xFFFFF4C2.toInt()
                             else 0xFFFF9A32.toInt()
