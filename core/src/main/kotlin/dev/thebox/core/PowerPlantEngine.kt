@@ -55,8 +55,18 @@ class PowerPlantEngine(
     private fun processTurbine(s: MaterialState, i: Int) {
         val steam = adjacentIndex(s, i) { n -> s.materialIds[n] == steamId }
         if (steam < 0) return
-        s.materialIds[steam] = 0
-        s.temperatures[steam] = 20f
+        val condenser = adjacentIndex(s, i) { n ->
+            s.materialIds[n] == condenserId && s.temperatures[n] <= 45f
+        }
+        if (condenser >= 0) {
+            // In the game loop the turbine exhaust is handed straight back as
+            // condensate when a condenser is connected beside the turbine.
+            s.materialIds[steam] = waterId
+            s.temperatures[steam] = 35f
+        } else {
+            s.materialIds[steam] = 0
+            s.temperatures[steam] = 20f
+        }
         s.ages[steam] = 0
         s.ages[i] = (s.ages[i] + 1).coerceAtMost(1000)
         s.markActive(steam)
