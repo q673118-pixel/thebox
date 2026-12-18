@@ -44,14 +44,16 @@ class SandboxSurfaceView(
     private var lastY = 0f
     private var pinchDistance = 0f
     private var pinchScale = 1f
+    private var lastPinchCenterX = 0f
+    private var lastPinchCenterY = 0f
     private var drawing = false
     private val particleRandom = Random.Default
-    private val particleX = FloatArray(180)
-    private val particleY = FloatArray(180)
-    private val particleVX = FloatArray(180)
-    private val particleVY = FloatArray(180)
-    private val particleLife = IntArray(180)
-    private val particleColor = IntArray(180)
+    private val particleX = FloatArray(72)
+    private val particleY = FloatArray(72)
+    private val particleVX = FloatArray(72)
+    private val particleVY = FloatArray(72)
+    private val particleLife = IntArray(72)
+    private val particleColor = IntArray(72)
     private var particleCursor = 0
 
     init { isClickable = true }
@@ -71,7 +73,7 @@ class SandboxSurfaceView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        canvas.drawColor(0xFF171A20.toInt())
+        canvas.drawColor(0xFF897875.toInt())
         synchronized(stateLock) {
             val currentRevision = stateRevision.get()
             if (bitmapRevision != currentRevision) {
@@ -81,7 +83,7 @@ class SandboxSurfaceView(
                 for (i in ids.indices) {
                     val id = ids[i]
                     if (id == 0) {
-                        pixels[i] = 0xFF171A20.toInt()
+                        pixels[i] = 0xFF897875.toInt()
                         continue
                     }
                     val base = if (id in colorById.indices && colorById[id] != 0)
@@ -151,7 +153,7 @@ class SandboxSurfaceView(
             for (i in ids.indices) {
                 if (ids[i] != 6) continue
                 checked++
-                if (checked % 3 != 0 || particleRandom.nextFloat() > 0.035f) continue
+                if (checked % 4 != 0 || particleRandom.nextFloat() > 0.018f) continue
                 val slot = particleCursor
                 particleCursor = (particleCursor + 1) % particleX.size
                 particleX[slot] = (i % state.width) + particleRandom.nextFloat()
@@ -219,20 +221,34 @@ class SandboxSurfaceView(
                 drawing = false
                 pinchDistance = distance(event)
                 pinchScale = scale
+                lastPinchCenterX = (event.getX(0) + event.getX(1)) * 0.5f
+                lastPinchCenterY = (event.getY(0) + event.getY(1)) * 0.5f
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
                 if (event.pointerCount >= 2) {
                     val d = distance(event)
+                    val centerX = (event.getX(0) + event.getX(1)) * 0.5f
+                    val centerY = (event.getY(0) + event.getY(1)) * 0.5f
                     if (pinchDistance > 0f) {
                         val oldScale = scale
-                        scale = (pinchScale * d / pinchDistance).coerceIn(1f, 8f)
+                        scale = (scale * d / pinchDistance).coerceIn(1f, 10f)
                         val ratio = scale / oldScale
-                        val centerX = (event.getX(0) + event.getX(1)) * 0.5f
-                        val centerY = (event.getY(0) + event.getY(1)) * 0.5f
+                        // Zoom around the moving two-finger midpoint, then apply
+                        // its translation: pinch-to-zoom and pan work together.
                         offsetX = centerX - (centerX - offsetX) * ratio
                         offsetY = centerY - (centerY - offsetY) * ratio
+                        offsetX += centerX - lastPinchCenterX
+                        offsetY += centerY - lastPinchCenterY
+                        val fit = min(width.toFloat() / state.width, height.toFloat() / state.height)
+                        val drawW = state.width * fit * scale
+                        val drawH = state.height * fit * scale
+                        offsetX = offsetX.coerceIn(min(0f, width - drawW), max(0f, width - drawW))
+                        offsetY = offsetY.coerceIn(min(0f, height - drawH), max(0f, height - drawH))
                     }
+                    pinchDistance = d
+                    lastPinchCenterX = centerX
+                    lastPinchCenterY = centerY
                     invalidate()
                 } else if (drawing) {
                     val x = event.x; val y = event.y
@@ -243,7 +259,11 @@ class SandboxSurfaceView(
                 }
                 return true
             }
-            MotionEvent.ACTION_POINTER_UP -> { pinchDistance = 0f; return true }
+            MotionEvent.ACTION_POINTER_UP -> {
+                pinchDistance = 0f
+                drawing = false
+                return true
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 drawing = false; pinchDistance = 0f; return true
             }
