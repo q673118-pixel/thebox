@@ -310,7 +310,8 @@ class ReactionEngine(
     private fun hasAdjacentSteamGenerator(s: MaterialState, i: Int): Boolean {
         var found = false
         forEachNeighbor(s, i) { neighbor ->
-            if (s.materialIds[neighbor] == 182 && hasAdjacentWater(s, neighbor)) found = true
+            if (s.materialIds[neighbor] == 182 &&
+                (hasAdjacentWater(s, neighbor) || adjacentIndex(s, neighbor, steamId) >= 0)) found = true
         }
         return found
     }
