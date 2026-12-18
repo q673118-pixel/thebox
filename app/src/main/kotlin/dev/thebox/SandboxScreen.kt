@@ -101,6 +101,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
             val specialMatch = when (specialFilter) {
                 "Химия" -> it.id in 125..140 || it.id == 151 || it.id == 155
                 "Радиоактивные" -> it.id in 121..124
+                "Промышленные" -> it.id in 171..177
                 else -> true
             }
             specialMatch && (phaseFilter == null || it.phase == phaseFilter) &&
@@ -339,6 +340,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
                     FilterChip(selected = specialFilter == null && phaseFilter == null, onClick = { specialFilter = null; phaseFilter = null }, label = { Text("Все") })
                     FilterChip(selected = specialFilter == "Химия", onClick = { specialFilter = if (specialFilter == "Химия") null else "Химия"; phaseFilter = null }, label = { Text("Химия") })
                     FilterChip(selected = specialFilter == "Радиоактивные", onClick = { specialFilter = if (specialFilter == "Радиоактивные") null else "Радиоактивные"; phaseFilter = null }, label = { Text("Радиоактивные") })
+                    FilterChip(selected = specialFilter == "Промышленные", onClick = { specialFilter = if (specialFilter == "Промышленные") null else "Промышленные"; phaseFilter = null }, label = { Text("Промышленные") })
                     FilterChip(selected = phaseFilter == MaterialPhase.POWDER, onClick = { phaseFilter = MaterialPhase.POWDER }, label = { Text("Порошки") })
                     FilterChip(selected = phaseFilter == MaterialPhase.LIQUID, onClick = { phaseFilter = MaterialPhase.LIQUID }, label = { Text("Жидкости") })
                     FilterChip(selected = phaseFilter == MaterialPhase.SOLID, onClick = { phaseFilter = MaterialPhase.SOLID }, label = { Text("Твёрдые") })
