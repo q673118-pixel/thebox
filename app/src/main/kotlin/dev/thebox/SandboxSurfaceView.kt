@@ -150,6 +150,15 @@ class SandboxSurfaceView(
                         }
                     }
                     id == 180 -> shade(base, 0.9f + fine * 0.01f)
+                    id == 178 && snapshotAges[i] > 0 -> {
+                        val flowPulse = ((x + y) and 3)
+                        shade(blend(base, 0xFF55C9F0.toInt(), 0.62f),
+                            if (flowPulse == 0) 1.12f else 0.96f)
+                    }
+                    id == 181 -> {
+                        val edge = (x + y) and 3
+                        shade(base, if (edge == 0) 1.18f else 0.94f + fine * 0.008f)
+                    }
                     id == 6 -> {
                         val flicker = (grain * 3 + snapshotAges[i] * 5 + x * 11) and 31
                         when {
