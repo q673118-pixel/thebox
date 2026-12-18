@@ -161,23 +161,19 @@ class CoreSimulationTest {
         assertEquals(0, s.ages[0])
     }
 
-    @Test fun uraniumCollapseExpandsInTimedRingsInsteadOfClearingAtOnce() {
-        val s = MaterialState(7, 7)
-        for (y in 0 until 7) for (x in 0 until 7) s.set(x, y, 1)
-        s.set(3, 3, 179)
-        val engine = ReactionEngine(MaterialRegistry.DEFAULT)
-
-        repeat(100) { engine.step(s) }
-        assertEquals(179, s.materialAt(3, 3))
-        assertEquals(1, s.materialAt(4, 3))
-        assertEquals(1, s.materialAt(5, 3))
+    @Test fun moltenUraniumEmitsParticlesInsteadOfClearingTimedRings() {
+        val s = MaterialState(15, 15)
+        for (y in 0 until 15) for (x in 0 until 15) s.set(x, y, 1)
+        s.set(7, 7, 179)
+        s.ages[s.index(7, 7)] = 99
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT, random = Random(7))
 
         engine.step(s)
-        assertEquals(0, s.materialAt(4, 3))
-        assertEquals(1, s.materialAt(5, 3))
+        assertEquals(179, s.materialAt(7, 7))
+        repeat(2) { engine.step(s) }
 
-        repeat(4) { engine.step(s) }
-        assertEquals(0, s.materialAt(5, 3))
+        assertTrue((0 until s.size).any { s.materialIds[it] == 186 })
+        assertTrue((0 until s.size).any { s.materialIds[it] == 1 })
     }
 
     @Test fun uraniumEventEmitsMovingDestructiveParticlesThatFadeOut() {
