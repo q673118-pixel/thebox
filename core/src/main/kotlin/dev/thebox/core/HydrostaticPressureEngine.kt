@@ -54,25 +54,59 @@ class HydrostaticPressureEngine(private val waterId: Int = 3) {
             if (y + 1 < state.height) tail = enqueue(state, current + width, tail)
         }
 
-        // One cell per connected body per tick avoids artificial pressure
-        // spikes. Only narrow, wall-bounded risers can lift water.
-        var candidate = -1
-        var candidateY = Int.MAX_VALUE
+        // Find a wall-bounded riser connected to a water supply at its base.
+        // Shift its contiguous water column upward and refill the bottom from
+        // the horizontal feed, conserving the number of water cells.
+        var bestX = -1
+        var bestTop = Int.MAX_VALUE
+        var bestBottom = -1
+        var bestSupply = -1
         for (position in 0 until tail) {
             val index = queue[position]
             val x = index % width
             val y = index / width
-            if (y <= surfaceY || y >= candidateY || y == 0) continue
+            if (y <= surfaceY || y >= bestTop || y == 0) continue
             val above = index - width
             if (state.materialIds[above] != 0) continue
             val leftBlocked = x == 0 || state.materialIds[above - 1] != 0
             val rightBlocked = x == width - 1 || state.materialIds[above + 1] != 0
-            if (leftBlocked && rightBlocked) {
-                candidate = index
-                candidateY = y
+            if (!leftBlocked || !rightBlocked) continue
+
+            var bottom = y
+            while (bottom + 1 < state.height &&
+                state.materialIds[(bottom + 1) * width + x] == waterId) bottom++
+            val leftSupply = if (x > 0 && state.materialIds[bottom * width + x - 1] == waterId)
+                bottom * width + x - 1 else -1
+            val rightSupply = if (x + 1 < width && state.materialIds[bottom * width + x + 1] == waterId)
+                bottom * width + x + 1 else -1
+            val supply = if (leftSupply >= 0) leftSupply else rightSupply
+            if (supply >= 0) {
+                bestX = x
+                bestTop = y
+                bestBottom = bottom
+                bestSupply = supply
             }
         }
-        if (candidate >= 0) state.swap(candidate, candidate - width)
+
+        if (bestX >= 0) {
+            for (y in bestTop..bestBottom) {
+                val from = y * width + bestX
+                val to = from - width
+                state.materialIds[to] = waterId
+                state.temperatures[to] = state.temperatures[from]
+                state.ages[to] = state.ages[from]
+                state.markActive(to)
+            }
+            val bottom = bestBottom * width + bestX
+            state.temperatures[bottom] = state.temperatures[bestSupply]
+            state.ages[bottom] = state.ages[bestSupply]
+            state.materialIds[bestSupply] = 0
+            state.temperatures[bestSupply] = 20f
+            state.ages[bestSupply] = 0
+            state.markActive(bottom)
+            state.markActive(bestSupply)
+            state.markDirty()
+        }
     }
 
     private fun enqueue(state: MaterialState, index: Int, tail: Int): Int {
