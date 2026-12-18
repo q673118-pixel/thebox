@@ -218,8 +218,9 @@ class ReactionEngine(
         // physics or energy calculations are represented here.
         val elapsed = s.ages[i] - 100
         if (elapsed <= 36 && elapsed % 2 == 0) {
-            repeat(8) {
-                val direction = random.nextInt(8)
+            repeat(8) { direction ->
+                // Emit one pixel along each octant so particles radiate away
+                // from the source instead of randomly walking back into it.
                 val x = i % s.width + URANIUM_DX[direction]
                 val y = i / s.width + URANIUM_DY[direction]
                 if (x in 0 until s.width && y in 0 until s.height) {
