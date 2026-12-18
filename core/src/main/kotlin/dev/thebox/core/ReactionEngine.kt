@@ -95,15 +95,7 @@ class ReactionEngine(
                     val i = row + x
                     val id = state.materialIds[i]
                 when (id) {
-                    waterId -> {
-                        if (state.temperatures[i] >= evaporationTemperature && registry[steamId] != null) {
-                            change(state, i, steamId)
-                        } else if (state.temperatures[i] <= 0f && registry[iceId] != null) {
-                            change(state, i, iceId)
-                        } else {
-                            reactAt(state, i)
-                        }
-                    }
+                    waterId -> processWater(state, i)
                     10, 11, 14 -> reactAt(state, i)
                     steamId -> processSteam(state, i)
                     iceId -> if (state.temperatures[i] > 0f) change(state, i, waterId)
@@ -115,6 +107,7 @@ class ReactionEngine(
                     }
                     smokeId, 170 -> {
                         state.ages[i]++
+                        state.markDirty()
                         if (state.ages[i] > 150) clear(state, i)
                     }
                     156 -> if (state.temperatures[i] > -78f) change(state, i, 135)
@@ -165,6 +158,7 @@ class ReactionEngine(
 
         if (temperature >= evaporationTemperature && registry[steamId] != null) {
             s.ages[i]++
+            s.markDirty()
             if (s.ages[i] >= 5) {
                 change(s, i, steamId)
                 // Boiling consumes superheat: newly formed vapor starts near
@@ -174,6 +168,7 @@ class ReactionEngine(
             }
         } else if (temperature > 20f && isExposedToGas(s, i)) {
             s.ages[i]++
+            s.markDirty()
             val requiredTicks = (4000f / (temperature - 20f))
                 .toInt().coerceIn(40, 800)
             if (s.ages[i] >= requiredTicks && registry[steamId] != null) {
@@ -182,7 +177,10 @@ class ReactionEngine(
                 return
             }
         } else {
-            s.ages[i] = 0
+            if (s.ages[i] != 0) {
+                s.ages[i] = 0
+                s.markDirty()
+            }
         }
 
         reactAt(s, i)
@@ -244,12 +242,16 @@ class ReactionEngine(
         if (id !in flammable.indices || !flammable[id] || isFireSuppressed(s, i)) return
         val profile = fuelProfiles[id] ?: return
         if (s.temperatures[i] < profile.ignition) {
-            s.ages[i] = (s.ages[i] - 1).coerceAtLeast(0)
+            if (s.ages[i] > 0) {
+                s.ages[i]--
+                s.markDirty()
+            }
             return
         }
 
         s.temperatures[i] = max(s.temperatures[i], profile.burnTemperature)
         s.ages[i]++
+        s.markDirty()
         heatNeighbours(s, i)
 
         // Smoke is a by-product, not a second expanding material cloud.
@@ -289,6 +291,7 @@ class ReactionEngine(
     private fun processFire(s: MaterialState, i: Int) {
         s.ages[i]++
         s.temperatures[i] = max(s.temperatures[i], 800f)
+        s.markDirty()
         val x = i % s.width
         val y = i / s.width
         heatNeighbours(s, i)
@@ -352,6 +355,7 @@ class ReactionEngine(
             s.markActive(target)
             s.temperatures[target] = 760f + random.nextInt(0, 180)
             s.ages[target] = 0
+            s.markDirty()
         }
     }
 
@@ -389,6 +393,7 @@ class ReactionEngine(
             s.markActive(above)
             s.temperatures[above] = max(90f, temperature * 0.5f)
             s.ages[above] = 0
+            s.markDirty()
         }
     }
 
@@ -434,7 +439,10 @@ class ReactionEngine(
                 val capacity = heatCapacity.getOrElse(id) { 1f }.coerceAtLeast(0.1f)
                 val difference = source - s.temperatures[n]
                 val transfer = (difference * 0.035f / capacity).coerceIn(0f, 18f)
-                s.temperatures[n] += transfer
+                if (transfer != 0f) {
+                    s.temperatures[n] += transfer
+                    s.markDirty()
+                }
             }
         }
     }
@@ -470,6 +478,7 @@ class ReactionEngine(
         s.materialIds[i] = id
         s.markActive(i)
         s.ages[i] = 0
+        s.markDirty()
     }
 
     private fun clear(s: MaterialState, i: Int) {
@@ -477,5 +486,6 @@ class ReactionEngine(
         s.markActive(i)
         s.temperatures[i] = 20f
         s.ages[i] = 0
+        s.markDirty()
     }
 }
