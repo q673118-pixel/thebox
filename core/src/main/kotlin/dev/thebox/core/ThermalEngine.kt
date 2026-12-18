@@ -15,35 +15,58 @@ class ThermalEngine(private val registry: MaterialRegistry, private val ambient:
 
     fun step(state: MaterialState) {
         if (delta.size != state.size) delta = FloatArray(state.size)
-        delta.fill(0f)
+        val activeCount = state.activeChunkCount
         val ids = state.materialIds
         val temperatures = state.temperatures
         val w = state.width
-        val h = state.height
 
-        for (y in 0 until h) for (x in 0 until w) {
-            val i = y * w + x
-            val id = ids[i]
-            if (id <= 0 || id >= conductivity.size) continue
+        // Reset and process only active chunks. Stale deltas in inactive chunks
+        // are harmless: a chunk is cleared before it becomes thermally active.
+        for (chunkPosition in 0 until activeCount) {
+            val chunk = state.activeChunkIndexAt(chunkPosition)
+            val startX = state.chunkStartX(chunk)
+            val endX = state.chunkEndX(chunk)
+            val startY = state.chunkStartY(chunk)
+            val endY = state.chunkEndY(chunk)
+            for (y in startY until endY) {
+                val row = y * w
+                for (x in startX until endX) {
+                    val i = row + x
+                    delta[i] = 0f
+                    val id = ids[i]
+                    if (id <= 0 || id >= conductivity.size) continue
 
-            if (x + 1 < w) transfer(i, i + 1, ids, temperatures)
-            if (y + 1 < h) transfer(i, i + w, ids, temperatures)
+                    if (x + 1 < w) transfer(i, i + 1, ids, temperatures)
+                    if (y + 1 < state.height) transfer(i, i + w, ids, temperatures)
 
-            // Ambient exchange happens at exposed surfaces, not uniformly through
-            // the entire volume. Empty neighboring cells expose a material face.
-            var exposedFaces = 0
-            if (x == 0 || ids[i - 1] == 0) exposedFaces++
-            if (x == w - 1 || ids[i + 1] == 0) exposedFaces++
-            if (y == 0 || ids[i - w] == 0) exposedFaces++
-            if (y == h - 1 || ids[i + w] == 0) exposedFaces++
-            if (exposedFaces > 0 && conductivity[id] > 0f) {
-                val coolingRate = conductivity[id] * exposedFaces * 0.0008f / capacity[id]
-                delta[i] += ((ambient - temperatures[i]) * coolingRate).coerceIn(-0.45f, 0.45f)
+                    var exposedFaces = 0
+                    if (x == 0 || ids[i - 1] == 0) exposedFaces++
+                    if (x == w - 1 || ids[i + 1] == 0) exposedFaces++
+                    if (y == 0 || ids[i - w] == 0) exposedFaces++
+                    if (y == state.height - 1 || ids[i + w] == 0) exposedFaces++
+                    if (exposedFaces > 0 && conductivity[id] > 0f) {
+                        val coolingRate = conductivity[id] * exposedFaces * 0.0008f / capacity[id]
+                        delta[i] += ((ambient - temperatures[i]) * coolingRate).coerceIn(-0.45f, 0.45f)
+                    }
+                }
             }
         }
 
-        for (i in delta.indices) if (ids[i] != 0) {
-            temperatures[i] = (temperatures[i] + delta[i]).coerceAtLeast(-273.15f)
+        for (chunkPosition in 0 until activeCount) {
+            val chunk = state.activeChunkIndexAt(chunkPosition)
+            val startX = state.chunkStartX(chunk)
+            val endX = state.chunkEndX(chunk)
+            val startY = state.chunkStartY(chunk)
+            val endY = state.chunkEndY(chunk)
+            for (y in startY until endY) {
+                val row = y * w
+                for (x in startX until endX) {
+                    val i = row + x
+                    if (ids[i] != 0) {
+                        temperatures[i] = (temperatures[i] + delta[i]).coerceAtLeast(-273.15f)
+                    }
+                }
+            }
         }
     }
 
@@ -55,7 +78,6 @@ class ThermalEngine(private val registry: MaterialRegistry, private val ambient:
         val kb = conductivity[b]
         if (ka <= 0f || kb <= 0f) return
 
-        // Harmonic mean models the weaker side of a material boundary.
         val interfaceConductivity = 2f * ka * kb / (ka + kb)
         val energy = ((temperatures[j] - temperatures[i]) * interfaceConductivity * 0.035f)
             .coerceIn(-1.5f, 1.5f)
