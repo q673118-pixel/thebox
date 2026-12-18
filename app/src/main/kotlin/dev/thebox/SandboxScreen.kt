@@ -65,6 +65,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     val scope = rememberCoroutineScope()
     var search by remember { mutableStateOf("") }
     var phaseFilter by remember { mutableStateOf<MaterialPhase?>(null) }
+    var palettePhase by remember { mutableStateOf<MaterialPhase?>(null) }
     var specialFilter by remember { mutableStateOf<String?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
@@ -172,24 +173,40 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
             modifier = Modifier.weight(1f).fillMaxWidth()
         )
 
-        // Scrollable material rail: every registered material is reachable by swiping.
+        // Material dock: phase filters keep the full catalog reachable without
+        // forcing the user to swipe through unrelated materials.
         Column(
-            modifier = Modifier.fillMaxWidth().background(Color(0xFF252525))
-                .padding(top = 4.dp, bottom = 3.dp)
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF151B25))
+                .padding(top = 5.dp, bottom = 4.dp)
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("МАТЕРИАЛЫ", color = Color(0xFFE8E8E8), style = MaterialTheme.typography.labelSmall)
+                Text("МАТЕРИАЛЫ", color = Color(0xFFE8EDF5), style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.weight(1f))
-                Text("${allMaterials.size} · листай →", color = Color(0xFFAAAAAA), style = MaterialTheme.typography.labelSmall)
+                Text("${allMaterials.size} · ${palettePhase?.let { phase -> allMaterials.count { it.phase == phase } } ?: "все"}",
+                    color = Color(0xFF9BA8BA), style = MaterialTheme.typography.labelSmall)
             }
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                allMaterials.forEach { material ->
+                FilterChip(selected = palettePhase == null, onClick = { palettePhase = null }, label = { Text("Все") })
+                FilterChip(selected = palettePhase == MaterialPhase.POWDER, onClick = { palettePhase = MaterialPhase.POWDER }, label = { Text("Порошки") })
+                FilterChip(selected = palettePhase == MaterialPhase.LIQUID, onClick = { palettePhase = MaterialPhase.LIQUID }, label = { Text("Жидкости") })
+                FilterChip(selected = palettePhase == MaterialPhase.SOLID, onClick = { palettePhase = MaterialPhase.SOLID }, label = { Text("Твёрдые") })
+                FilterChip(selected = palettePhase == MaterialPhase.GAS, onClick = { palettePhase = MaterialPhase.GAS }, label = { Text("Газы") })
+                FilterChip(selected = palettePhase == MaterialPhase.ENERGY, onClick = { palettePhase = MaterialPhase.ENERGY }, label = { Text("Энергия") })
+            }
+            val paletteMaterials = if (palettePhase == null) allMaterials else allMaterials.filter { it.phase == palettePhase }
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().height(80.dp),
+                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(paletteMaterials, key = { it.id }) { material ->
                     MaterialPaletteTile(
                         material = material,
                         selected = selected == material.id,
