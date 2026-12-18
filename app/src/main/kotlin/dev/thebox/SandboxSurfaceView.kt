@@ -99,21 +99,27 @@ class SandboxSurfaceView(
                     val frame = currentRevision.toInt()
                     pixels[i] = when (id) {
                         6 -> {
-                            val flicker = (grain + ages[i] * 7 + frame * 3) and 15
+                            val flicker = (grain * 3 + ages[i] * 5 + frame * 7 + x * 11) and 31
                             when {
-                                flicker < 4 -> 0xFFFFF4A0.toInt()
-                                flicker < 9 -> 0xFFFFB52E.toInt()
-                                else -> 0xFFE95724.toInt()
+                                flicker < 3 -> 0xFFFFF9C4.toInt()
+                                flicker < 8 -> 0xFFFFD45B.toInt()
+                                flicker < 16 -> 0xFFFF982D.toInt()
+                                flicker < 25 -> 0xFFEF5425.toInt()
+                                else -> 0xFFB92F1D.toInt()
                             }
                         }
-                        4 -> shade(base, 0.88f + (grain % 8) * 0.025f)
-                        88, 170 -> shade(base, 0.78f + (grain % 7) * 0.035f)
-                        3, 39, 48, 164 -> {
-                            val ripple = if (((x * 3 + y + frame) and 7) == 0) 1.18f else 0.96f
+                        4, 88, 170, 168 -> {
+                            val cloud = 0.68f + ((grain * 5 + x * 3 + y * 7 + frame / 3) and 15) * 0.035f
+                            shade(base, cloud.coerceIn(0.62f, 1.12f))
+                        }
+                        3, 39, 48, 164, 31, 126, 127, 128, 165, 166 -> {
+                            val wave = ((x * 5 + y * 3 + frame / 2 + grain) and 15)
+                            val ripple = if (wave < 2) 1.22f else if (wave < 6) 1.08f else 0.91f
                             shade(base, ripple)
                         }
                         else -> {
-                            val textured = shade(base, 0.91f + grain * 0.012f)
+                            val pattern = (grain * 7 + x * 13 + y * 17 + id * 3) and 31
+                            val textured = shade(base, 0.76f + pattern * 0.015f)
                             val temp = temperatures[i]
                             when {
                                 temp > 90f -> blend(textured, 0xFFFF642E.toInt(),
