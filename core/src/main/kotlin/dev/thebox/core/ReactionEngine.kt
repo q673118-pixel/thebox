@@ -89,8 +89,8 @@ class ReactionEngine(
                 val row = y * state.width
                 for (x in state.chunkEndX(chunk) - 1 downTo state.chunkStartX(chunk)) {
                     val index = row + x
-                    if (state.materialIds[index] == 186 && (state.ages[index] and 0x100) != 0) {
-                        state.ages[index] = state.ages[index] and 0xFF
+                    if (state.materialIds[index] == 186 && (state.ages[index] and URANIUM_MOVE_MARKER) != 0) {
+                        state.ages[index] = state.ages[index] and URANIUM_MOVE_MARKER.inv()
                     }
                 }
             }
@@ -217,7 +217,7 @@ class ReactionEngine(
                     if (s.materialIds[at] != 186) {
                         s.materialIds[at] = 186
                         s.temperatures[at] = 900f
-                        s.ages[at] = 0x100 or direction // movement marker + direction
+                        s.ages[at] = URANIUM_MOVE_MARKER or direction
                         s.markActive(at)
                         s.markDirty()
                     }
@@ -229,36 +229,46 @@ class ReactionEngine(
     }
 
     /**
-     * Each glowing pixel travels one grid cell per tick along its own direction.
-     * Every occupied cell it reaches is consumed; its brightness fades with age.
-     * ages packs (lifetime << 3) | direction, keeping the state serializable.
+     * A particle lives for 360 simulation ticks (18 seconds at default 20 Hz).
+     * It advances one cell every four ticks, fades gradually, and reflects at
+     * scene edges so small test scenes do not truncate its lifetime.
      */
     private fun processUraniumParticle(s: MaterialState, i: Int) {
-        val packed = s.ages[i] and 0xFF
-        val direction = packed and 7
+        val packed = s.ages[i] and URANIUM_MOVE_MARKER.inv()
+        var direction = packed and 7
         val lifetime = packed ushr 3
-        if (lifetime >= 28) {
+        if (lifetime >= URANIUM_PARTICLE_LIFETIME_TICKS) {
             clear(s, i)
             return
         }
 
-        val x = i % s.width + URANIUM_DX[direction]
-        val y = i / s.width + URANIUM_DY[direction]
-        if (x !in 0 until s.width || y !in 0 until s.height) {
-            clear(s, i)
-            return
+        val nextLifetime = lifetime + 1
+        s.ages[i] = (nextLifetime shl 3) or direction
+        s.temperatures[i] = (900f * (1f - nextLifetime.toFloat() /
+            URANIUM_PARTICLE_LIFETIME_TICKS)).coerceAtLeast(20f)
+        s.markDirty()
+        if (nextLifetime % URANIUM_PARTICLE_MOVE_INTERVAL != 0) return
+
+        var x = i % s.width + URANIUM_DX[direction]
+        var y = i / s.width + URANIUM_DY[direction]
+        if (x !in 0 until s.width) {
+            direction = URANIUM_REFLECT_X[direction]
+            x = i % s.width + URANIUM_DX[direction]
         }
+        if (y !in 0 until s.height) {
+            direction = URANIUM_REFLECT_Y[direction]
+            y = i / s.width + URANIUM_DY[direction]
+        }
+        if (x !in 0 until s.width || y !in 0 until s.height) return
 
         val target = y * s.width + x
-        // Particle collisions retire the moving pixel, avoiding double updates
-        // when the destination is another particle visited later this tick.
         if (s.materialIds[target] == 186) {
             clear(s, i)
             return
         }
         s.materialIds[target] = 186
-        s.temperatures[target] = (900f - lifetime * 27f).coerceAtLeast(120f)
-        s.ages[target] = 0x100 or ((lifetime + 1) shl 3) or direction
+        s.temperatures[target] = s.temperatures[i]
+        s.ages[target] = URANIUM_MOVE_MARKER or (nextLifetime shl 3) or direction
         s.materialIds[i] = 0
         s.temperatures[i] = 20f
         s.ages[i] = 0
@@ -267,6 +277,11 @@ class ReactionEngine(
     }
 
     private companion object {
+        const val URANIUM_MOVE_MARKER = Int.MIN_VALUE
+        const val URANIUM_PARTICLE_LIFETIME_TICKS = 360
+        const val URANIUM_PARTICLE_MOVE_INTERVAL = 4
+        val URANIUM_REFLECT_X = intArrayOf(4, 3, 2, 1, 0, 7, 6, 5)
+        val URANIUM_REFLECT_Y = intArrayOf(0, 7, 6, 5, 4, 3, 2, 1)
         val URANIUM_DX = intArrayOf(1, 1, 0, -1, -1, -1, 0, 1)
         val URANIUM_DY = intArrayOf(0, 1, 1, 1, 0, -1, -1, -1)
     }
