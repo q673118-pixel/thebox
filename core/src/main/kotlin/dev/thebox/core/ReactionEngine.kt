@@ -243,7 +243,19 @@ class ReactionEngine(
         adjacentIndex(s, i, waterId) >= 0
 
     private fun isCooledByWaterOrFlow(s: MaterialState, i: Int): Boolean =
-        hasAdjacentWater(s, i) || hasAdjacentCoolingFlow(s, i)
+        hasAdjacentWater(s, i) || hasAdjacentCoolingFlow(s, i) ||
+            hasAdjacentSteamGenerator(s, i)
+
+    // The steam generator is an abstract gameplay heat sink. It prevents the
+    // uranium cell from entering its unrelated meltdown event while supplying
+    // the power-cycle simulation with a persistent game heat source.
+    private fun hasAdjacentSteamGenerator(s: MaterialState, i: Int): Boolean {
+        var found = false
+        forEachNeighbor(s, i) { neighbor ->
+            if (s.materialIds[neighbor] == 182) found = true
+        }
+        return found
+    }
 
     private fun hasAdjacentCoolingFlow(s: MaterialState, i: Int): Boolean {
         var flowing = false
