@@ -12,10 +12,10 @@ class CoreSimulationTest {
         assertFailsWith<IllegalArgumentException> { MaterialRegistry(listOf(m, m)) }
     }
 
-    @Test fun defaultCatalogContains181UniqueMaterials() {
+    @Test fun defaultCatalogContains185UniqueMaterials() {
         val all = MaterialRegistry.DEFAULT.all()
-        assertEquals(181, all.size)
-        assertEquals(181, all.map { it.id }.toSet().size)
+        assertEquals(185, all.size)
+        assertEquals(185, all.map { it.id }.toSet().size)
         assertTrue(all.any { it.phase == MaterialPhase.POWDER })
         assertTrue(all.any { it.phase == MaterialPhase.LIQUID })
         assertTrue(all.any { it.phase == MaterialPhase.GAS })
@@ -53,6 +53,34 @@ class CoreSimulationTest {
         repeat(20) { PhysicsEngine(registry, Random(it)).step(state) }
         assertEquals(2, state.materialAt(1, 0))
         assertEquals(0, state.materialAt(1, 1))
+    }
+
+    @Test fun powerCycleTurnsGameHeatAndWaterIntoStoredGeneratorOutput() {
+        val s = MaterialState(5, 3)
+        s.set(0, 1, 121)
+        s.set(1, 1, 182)
+        s.set(2, 1, 3)
+        s.set(3, 1, 183)
+        s.set(4, 1, 184)
+        val power = PowerPlantEngine()
+        val reactions = ReactionEngine(MaterialRegistry.DEFAULT)
+
+        repeat(80) {
+            power.step(s)
+            reactions.step(s)
+        }
+
+        assertTrue(s.ages[s.index(4, 1)] > 0)
+        assertEquals(121, s.materialAt(0, 1))
+    }
+
+    @Test fun condenserReturnsSteamToWaterInTheGameCycle() {
+        val s = MaterialState(2, 1)
+        s.set(0, 0, 4, 100f)
+        s.set(1, 0, 185, 20f)
+        PowerPlantEngine().step(s)
+        assertEquals(3, s.materialAt(0, 0))
+        assertEquals(35f, s.temperatures[0])
     }
 
     @Test fun pumpActivatesOnlyItsConnectedPipeNetworkWhenWaterIsAvailable() {
@@ -436,7 +464,7 @@ class CoreSimulationTest {
 
     @Test fun industrialConstructionMaterialsAreRegistered() {
         val registry = MaterialRegistry.DEFAULT
-        assertEquals(9, IndustrialMaterialCatalog.definitions.size)
+        assertEquals(13, IndustrialMaterialCatalog.definitions.size)
         assertTrue((171..178).all { registry[it]?.phase == MaterialPhase.SOLID })
         assertEquals("Насос охлаждения", registry.require(181).name)
     }
