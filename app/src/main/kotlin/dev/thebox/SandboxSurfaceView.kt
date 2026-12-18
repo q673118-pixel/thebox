@@ -132,8 +132,7 @@ class SandboxSurfaceView(
             offsetX = (width - drawW) * 0.5f
             offsetY = (height - drawH) * 0.5f
         }
-        offsetX = offsetX.coerceIn(min(0f, width - drawW), max(0f, width - drawW))
-        offsetY = offsetY.coerceIn(min(0f, height - drawH), max(0f, height - drawH))
+        clampPan(drawW, drawH)
         destination.set(offsetX, offsetY, offsetX + drawW, offsetY + drawH)
         canvas.drawBitmap(bitmap, null, destination, paint)
         if (animating) {
@@ -232,7 +231,7 @@ class SandboxSurfaceView(
                     val centerY = (event.getY(0) + event.getY(1)) * 0.5f
                     if (pinchDistance > 0f) {
                         val oldScale = scale
-                        scale = (scale * d / pinchDistance).coerceIn(1f, 10f)
+                        scale = (scale * d / pinchDistance).coerceIn(0.16f, 12f)
                         val ratio = scale / oldScale
                         // Zoom around the moving two-finger midpoint, then apply
                         // its translation: pinch-to-zoom and pan work together.
@@ -243,8 +242,7 @@ class SandboxSurfaceView(
                         val fit = min(width.toFloat() / state.width, height.toFloat() / state.height)
                         val drawW = state.width * fit * scale
                         val drawH = state.height * fit * scale
-                        offsetX = offsetX.coerceIn(min(0f, width - drawW), max(0f, width - drawW))
-                        offsetY = offsetY.coerceIn(min(0f, height - drawH), max(0f, height - drawH))
+                        clampPan(drawW, drawH)
                     }
                     pinchDistance = d
                     lastPinchCenterX = centerX
@@ -269,6 +267,20 @@ class SandboxSurfaceView(
             }
         }
         return true
+    }
+
+    /**
+     * Keep only a small part of the canvas reachable at the edge. This permits
+     * zooming out below the viewport size and seeing the empty world around it.
+     */
+    private fun clampPan(drawW: Float, drawH: Float) {
+        val visibleFraction = 0.18f
+        val minX = -drawW * (1f - visibleFraction)
+        val maxX = width - drawW * visibleFraction
+        val minY = -drawH * (1f - visibleFraction)
+        val maxY = height - drawH * visibleFraction
+        offsetX = offsetX.coerceIn(minX, maxX)
+        offsetY = offsetY.coerceIn(minY, maxY)
     }
 
     private fun distance(e: MotionEvent): Float {
