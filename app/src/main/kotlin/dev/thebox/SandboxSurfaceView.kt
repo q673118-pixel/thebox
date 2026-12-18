@@ -131,7 +131,7 @@ class SandboxSurfaceView(
                             }
                             shade(base, factor)
                         }
-                        id in intArrayOf(4, 88, 170, 168) -> {
+                        id == 4 || id == 88 || id == 170 || id == 168 -> {
                             // Gas and smoke use soft, clustered density variation.
                             val cloud = 0.64f + ((grain * 5 + x * 3 + y * 7 + frame / 3) and 15) * 0.036f
                             shade(base, cloud.coerceIn(0.62f, 1.16f))
@@ -141,13 +141,13 @@ class SandboxSurfaceView(
                             val fibre = ((x * 5 + y + (grain shr 1)) and 7)
                             shade(base, if (fibre == 0 || fibre == 1) 0.72f else 0.88f + (pattern % 9) * 0.025f)
                         }
-                        id in intArrayOf(57, 58, 59, 60, 79, 80, 81, 144, 145, 146, 147, 148, 149, 171, 172, 173, 174) -> {
+                        id in 57..60 || id in 79..81 || id in 144..149 || id in 171..174 -> {
                             // Metal: narrow specular bands and fine machining marks.
                             val band = (y * 7 + x / 3 + frame / 5 + grain) and 15
                             val factor = if (band < 2) 1.28f else if (band < 5) 1.08f else 0.78f + (pattern % 7) * 0.025f
                             shade(base, factor)
                         }
-                        id in intArrayOf(1, 61, 62, 66, 67, 68, 69, 70, 86, 87, 176) -> {
+                        id == 1 || id in 61..70 || id in 86..87 || id == 176 -> {
                             // Stone, brick and concrete: irregular aggregate and mortar.
                             val seam = ((x + y * 2 + id) % 9 == 0)
                             val factor = if (seam) 0.62f else 0.76f + (pattern % 13) * 0.025f
