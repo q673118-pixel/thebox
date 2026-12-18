@@ -20,8 +20,23 @@ class ThermalEngine(private val registry: MaterialRegistry, private val ambient:
         val temperatures = state.temperatures
         val w = state.width
 
-        // Reset and process only active chunks. Stale deltas in inactive chunks
-        // are harmless: a chunk is cleared before it becomes thermally active.
+        // Clear the complete active region before accumulating transfers.
+        // Clearing inline with the transfer pass would erase energy received
+        // earlier from a left/up neighbor.
+        for (chunkPosition in 0 until activeCount) {
+            val chunk = state.activeChunkIndexAt(chunkPosition)
+            val startX = state.chunkStartX(chunk)
+            val endX = state.chunkEndX(chunk)
+            val startY = state.chunkStartY(chunk)
+            val endY = state.chunkEndY(chunk)
+            for (y in startY until endY) {
+                val row = y * w
+                for (x in startX until endX) delta[row + x] = 0f
+            }
+        }
+
+        // Stale deltas in inactive chunks are harmless: each chunk is cleared
+        // before it becomes thermally active.
         for (chunkPosition in 0 until activeCount) {
             val chunk = state.activeChunkIndexAt(chunkPosition)
             val startX = state.chunkStartX(chunk)
@@ -32,7 +47,6 @@ class ThermalEngine(private val registry: MaterialRegistry, private val ambient:
                 val row = y * w
                 for (x in startX until endX) {
                     val i = row + x
-                    delta[i] = 0f
                     val id = ids[i]
                     if (id <= 0 || id >= conductivity.size) continue
 
