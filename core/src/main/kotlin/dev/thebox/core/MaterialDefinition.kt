@@ -19,8 +19,8 @@ data class MaterialDefinition(
      */
     val movementSpeed: Float = when (phase) {
         MaterialPhase.POWDER -> (0.96f - density * 0.055f).coerceIn(0.55f, 0.96f)
-        MaterialPhase.LIQUID -> (0.98f - viscosity * 0.82f).coerceIn(0.12f, 0.96f)
-        MaterialPhase.GAS -> (0.94f - density * 38f).coerceIn(0.18f, 0.96f)
+        MaterialPhase.LIQUID -> (0.995f - viscosity * 0.48f).coerceIn(0.42f, 0.995f)
+        MaterialPhase.GAS -> (0.98f - density * 24f).coerceIn(0.35f, 0.99f)
         else -> 0f
     }
 ) {
