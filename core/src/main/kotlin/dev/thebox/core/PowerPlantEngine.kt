@@ -40,32 +40,37 @@ class PowerPlantEngine(
             if (s.ages[i] != 0) { s.ages[i] = 0; s.markDirty() }
             return
         }
-        s.ages[i]++
-        s.markDirty()
-        if (s.ages[i] >= 12) {
-            s.materialIds[water] = steamId
-            s.temperatures[water] = 100f
-            s.ages[water] = 0
-            s.markActive(water)
+        // The steam generator does not manufacture steam on a timer.
+        // ThermalEngine transfers heat through the generator body; ReactionEngine
+        // performs the water-to-steam phase change only after the water reaches
+        // its boiling threshold and remains hot for the required hold period.
+        if (s.temperatures[hotSource] > s.temperatures[water]) {
+            s.ages[i] = (s.ages[i] + 1).coerceAtMost(10_000)
+        } else {
             s.ages[i] = 0
-            s.markDirty()
         }
+        s.markDirty()
     }
 
     private fun processTurbine(s: MaterialState, i: Int) {
         val steam = adjacentIndex(s, i) { n -> s.materialIds[n] == steamId }
         if (steam < 0) return
+        if (s.temperatures[steam] < 92f) return
         val condenser = adjacentIndex(s, i) { n ->
             s.materialIds[n] == condenserId && s.temperatures[n] <= 45f
         }
         if (condenser >= 0) {
-            // In the game loop the turbine exhaust is handed straight back as
-            // condensate when a condenser is connected beside the turbine.
+            // Condensation returns the working fluid and loads the condenser
+            // with heat. ThermalEngine must reject that heat into the coolant
+            // reservoir before the next steam packet can be condensed.
+            val exhaustTemperature = s.temperatures[steam]
             s.materialIds[steam] = waterId
             s.temperatures[steam] = 35f
+            s.temperatures[condenser] = (s.temperatures[condenser] +
+                ((exhaustTemperature - 35f) * 0.01f).coerceAtMost(0.65f)).coerceAtMost(80f)
         } else {
-            s.materialIds[steam] = 0
-            s.temperatures[steam] = 20f
+            // Without a cold condenser, steam is not accepted by the turbine.
+            return
         }
         s.ages[steam] = 0
         s.ages[i] = (s.ages[i] + 1).coerceAtMost(1000)
