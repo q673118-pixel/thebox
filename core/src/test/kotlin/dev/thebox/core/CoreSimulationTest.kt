@@ -55,11 +55,23 @@ class CoreSimulationTest {
         assertEquals(0, state.materialAt(1, 1))
     }
 
+
+    @Test fun thermalConductionHeatsWaterThroughSteamGeneratorBody() {
+        val s = MaterialState(3, 1)
+        s.set(0, 0, 121, 220f)
+        s.set(1, 0, 182, 20f)
+        s.set(2, 0, 3, 20f)
+        val thermal = ThermalEngine(MaterialRegistry.DEFAULT)
+        repeat(200) { thermal.step(s) }
+        assertTrue(s.temperatures[s.index(1, 0)] > 20f)
+        assertTrue(s.temperatures[s.index(2, 0)] > 20f)
+    }
+
     @Test fun powerCycleTurnsGameHeatAndWaterIntoStoredGeneratorOutput() {
         val s = MaterialState(5, 3)
-        s.set(0, 1, 121)
-        s.set(1, 1, 182)
-        s.set(2, 1, 3)
+        s.set(0, 1, 121, 220f)
+        s.set(1, 1, 182, 180f)
+        s.set(2, 1, 3, 100f)
         s.set(3, 1, 183)
         s.set(4, 1, 184)
         s.set(3, 0, 185)
@@ -90,9 +102,9 @@ class CoreSimulationTest {
 
     @Test fun miniPlant25x50CompletesHeatSteamTurbineAndCoolingLoop() {
         val s = MaterialState(25, 50, 500_000)
-        s.set(7, 20, 121)
-        s.set(8, 20, 182)
-        s.set(9, 20, 3)
+        s.set(7, 20, 121, 220f)
+        s.set(8, 20, 182, 180f)
+        s.set(9, 20, 3, 100f)
         s.set(10, 20, 183)
         s.set(10, 19, 184)
         s.set(10, 21, 185)
