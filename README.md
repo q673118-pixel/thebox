@@ -9,8 +9,9 @@ Android falling-sand sandbox built with Kotlin, Jetpack Compose and a compact gr
 - `gradle :app:assembleRelease` (R8 + resource shrinking enabled).
 
 ## Current implementation
-- 170 catalog entries with phase, density, thermal and flammability parameters.
-- Grid-based powder/liquid/gas movement, heat exchange, phase changes and starter combustion.
+- 177 catalog entries with phase, density, thermal and flammability parameters.
+- Grid-based powder/liquid/gas movement with density-aware phase displacement, heat exchange, phase changes and starter combustion.
+- Solid-on-solid painting replacement rules and an industrial construction material group.
 - Touch painting, eraser, brush radius, pause, single-step, clear and speed controls.
 - Versioned `.fsbox` binary scene codec with Deflate compression and CRC32 integrity check.
 - GitHub Actions verifies core tests and builds Debug and minified Release APK artifacts.
