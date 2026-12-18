@@ -112,7 +112,7 @@ class ReactionEngine(
                 when (id) {
                     121 -> heatUranium(state, i)
                     179 -> processMoltenUranium(state, i)
-                    186 -> if ((state.ages[i] and 0x100) == 0) processUraniumParticle(state, i)
+                    186 -> if ((state.ages[i] and URANIUM_MOVE_MARKER) == 0) processUraniumParticle(state, i)
                     180 -> if (hasAdjacentWater(state, i)) { /* remains solid */ }
                     waterId -> processWater(state, i)
                     10, 11, 14 -> reactAt(state, i)
