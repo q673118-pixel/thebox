@@ -343,7 +343,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Column(Modifier.padding(9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.size(28.dp).background(Color(material.color), RoundedCornerShape(8.dp)))
+                                MaterialIcon(material)
                                 Spacer(Modifier.height(5.dp))
                                 Text(material.name, color = Color.White, style = MaterialTheme.typography.labelMedium,
                                     maxLines = 2, minLines = 2)
