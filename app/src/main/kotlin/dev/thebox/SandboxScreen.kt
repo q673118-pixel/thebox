@@ -2,6 +2,9 @@ package dev.thebox
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -160,8 +163,6 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     }
 
     Column(Modifier.fillMaxSize().background(Color.Black)) {
-        // The simulation is the main screen: full-bleed canvas above a fixed
-        // three-row material/action palette, similar to the reference layout.
         AndroidView(
             factory = { viewContext -> SandboxSurfaceView(viewContext, state, registry, lock, revision).apply {
                 setBrush(selected, brush, tool)
@@ -171,56 +172,69 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
             modifier = Modifier.weight(1f).fillMaxWidth()
         )
 
+        // Scrollable material rail: every registered material is reachable by swiping.
         Column(
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-            modifier = Modifier.fillMaxWidth().background(Color(0xFF242424)).padding(1.dp)
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF252525))
+                .padding(top = 4.dp, bottom = 3.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(1.dp), modifier = Modifier.fillMaxWidth()) {
-                SandboxToolTile("Новая", "▤", false, Modifier.weight(1f), tileTint = Color(0xFF858585)) {
-                    playing = false
-                    synchronized(lock) { state.clear() }
-                    revision.incrementAndGet()
-                }
-                Box(Modifier.weight(1f)) {
-                    SandboxToolTile("Меню", "⚙", false, Modifier.fillMaxWidth(), tileTint = Color(0xFF858585)) { showMenu = true }
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                        DropdownMenuItem(text = { Text("Один шаг") }, onClick = {
-                            showMenu = false; playing = false
-                            synchronized(lock) { physics.step(state); mixing.step(state); thermal.step(state); reactions.step(state) }
-                            revision.incrementAndGet()
-                        })
-                        DropdownMenuItem(text = { Text("Импортировать .fsbox") }, onClick = { showMenu = false; importLauncher.launch(arrayOf("*/*")) })
-                        DropdownMenuItem(text = { Text("Экспортировать .fsbox") }, onClick = { showMenu = false; exportLauncher.launch("TheBox-scene.fsbox") })
-                        DropdownMenuItem(text = { Text("Сохранить проект") }, onClick = { showMenu = false; showSaveProject = true })
-                        DropdownMenuItem(text = { Text("Мои проекты") }, onClick = {
-                            showMenu = false; projectFiles.clear(); projectFiles.addAll(SceneProjectStore.list(context)); showProjects = true
-                        })
-                    }
-                }
-                SandboxToolTile("Материалы", "☷", showMaterials, Modifier.weight(1f), tileTint = Color(0xFFF2F2F2)) { showMaterials = true }
-                SandboxToolTile("Камень", "◆", selected == 1, Modifier.weight(1f), tileTint = Color(0xFFF2F2F2)) { selected = 1; tool = PaintTool.BRUSH }
-                SandboxToolTile("Песок", "▰", selected == 2, Modifier.weight(1f), tileTint = Color(0xFFF2F2F2)) { selected = 2; tool = PaintTool.BRUSH }
-                SandboxToolTile("Лёд", "❄", selected == 55, Modifier.weight(1f), tileTint = Color(0xFF70D9F2)) { selected = 55; tool = PaintTool.BRUSH }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("МАТЕРИАЛЫ", color = Color(0xFFE8E8E8), style = MaterialTheme.typography.labelSmall)
+                Spacer(Modifier.weight(1f))
+                Text("${allMaterials.size} · листай →", color = Color(0xFFAAAAAA), style = MaterialTheme.typography.labelSmall)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(1.dp), modifier = Modifier.fillMaxWidth()) {
-                SandboxToolTile(if (playing) "Пауза" else "Пуск", if (playing) "Ⅱ" else "▶", false, Modifier.weight(1f), tileTint = Color(0xFF858585)) { playing = !playing }
-                SandboxToolTile("Шаг", "›", false, Modifier.weight(1f), tileTint = Color(0xFF858585)) {
-                    playing = false
-                    synchronized(lock) { physics.step(state); mixing.step(state); thermal.step(state); reactions.step(state) }
-                    revision.incrementAndGet()
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                allMaterials.forEach { material ->
+                    MaterialPaletteTile(
+                        material = material,
+                        selected = selected == material.id,
+                        onClick = { selected = material.id; tool = PaintTool.BRUSH }
+                    )
                 }
-                SandboxToolTile("Вода", "💧", selected == 3, Modifier.weight(1f), tileTint = Color(0xFF70D9F2)) { selected = 3; tool = PaintTool.BRUSH }
-                SandboxToolTile("Огонь", "♨", selected == 6, Modifier.weight(1f), tileTint = Color(0xFFFF941B)) { selected = 6; tool = PaintTool.BRUSH }
-                SandboxToolTile("Дым", "〰", selected == 88, Modifier.weight(1f), tileTint = Color(0xFFB8B8B8)) { selected = 88; tool = PaintTool.BRUSH }
-                SandboxToolTile("Масло", "◉", selected == 31, Modifier.weight(1f), tileTint = Color(0xFFE8C44A)) { selected = 31; tool = PaintTool.BRUSH }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(1.dp), modifier = Modifier.fillMaxWidth()) {
-                SandboxToolTile("Сохранить", "▣", false, Modifier.weight(1f), tileTint = Color(0xFF858585)) { showSaveProject = true }
-                SandboxToolTile("Ластик", "▱", tool == PaintTool.ERASER, Modifier.weight(1f), tileTint = Color(0xFFB9C7CD)) { tool = PaintTool.ERASER }
-                SandboxToolTile("Кисть", "✎", tool == PaintTool.BRUSH, Modifier.weight(1f), tileTint = Color(0xFFB9C7CD)) { tool = PaintTool.BRUSH }
-                SandboxToolTile("−", "−", false, Modifier.weight(1f), tileTint = Color(0xFF858585)) { brush = (brush - 1).coerceAtLeast(1) }
-                SandboxToolTile("$brush", "●", false, Modifier.weight(1f), tileTint = Color(0xFFF2F2F2)) { brush = if (brush >= 14) 1 else brush + 1 }
-                SandboxToolTile("+", "+", false, Modifier.weight(1f), tileTint = Color(0xFF858585)) { brush = (brush + 1).coerceAtMost(14) }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF242424)).padding(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SandboxToolTile("Пуск", if (playing) "Ⅱ" else "▶", false, Modifier.weight(1f), tileTint = Color(0xFF858585)) { playing = !playing }
+            SandboxToolTile("Шаг", "›", false, Modifier.weight(1f), tileTint = Color(0xFF858585)) {
+                playing = false
+                synchronized(lock) { physics.step(state); mixing.step(state); thermal.step(state); reactions.step(state) }
+                revision.incrementAndGet()
+            }
+            SandboxToolTile("Кисть", "✎", tool == PaintTool.BRUSH, Modifier.weight(1f), tileTint = Color(0xFFB9C7CD)) { tool = PaintTool.BRUSH }
+            SandboxToolTile("Ластик", "▱", tool == PaintTool.ERASER, Modifier.weight(1f), tileTint = Color(0xFFB9C7CD)) { tool = PaintTool.ERASER }
+            SandboxToolTile("−", "−", false, Modifier.weight(0.7f), tileTint = Color(0xFF858585)) { brush = (brush - 1).coerceAtLeast(1) }
+            SandboxToolTile("$brush", "●", false, Modifier.weight(1f), tileTint = Color(0xFFF2F2F2)) { brush = if (brush >= 14) 1 else brush + 1 }
+            SandboxToolTile("+", "+", false, Modifier.weight(0.7f), tileTint = Color(0xFF858585)) { brush = (brush + 1).coerceAtMost(14) }
+            Box(Modifier.weight(1f)) {
+                SandboxToolTile("Меню", "⚙", false, Modifier.fillMaxWidth(), tileTint = Color(0xFF858585)) { showMenu = true }
+                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                    DropdownMenuItem(text = { Text("Новая сцена") }, onClick = {
+                        showMenu = false; playing = false
+                        synchronized(lock) { state.clear() }; revision.incrementAndGet()
+                    })
+                    DropdownMenuItem(text = { Text("Один шаг") }, onClick = {
+                        showMenu = false; playing = false
+                        synchronized(lock) { physics.step(state); mixing.step(state); thermal.step(state); reactions.step(state) }
+                        revision.incrementAndGet()
+                    })
+                    DropdownMenuItem(text = { Text("Все материалы и поиск") }, onClick = { showMenu = false; showMaterials = true })
+                    DropdownMenuItem(text = { Text("Импортировать .fsbox") }, onClick = { showMenu = false; importLauncher.launch(arrayOf("*/*")) })
+                    DropdownMenuItem(text = { Text("Экспортировать .fsbox") }, onClick = { showMenu = false; exportLauncher.launch("TheBox-scene.fsbox") })
+                    DropdownMenuItem(text = { Text("Сохранить проект") }, onClick = { showMenu = false; showSaveProject = true })
+                    DropdownMenuItem(text = { Text("Мои проекты") }, onClick = {
+                        showMenu = false; projectFiles.clear(); projectFiles.addAll(SceneProjectStore.list(context)); showProjects = true
+                    })
+                }
             }
         }
     }
@@ -343,6 +357,101 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     }
 }
 
+
+@Composable
+private fun MaterialPaletteTile(
+    material: MaterialDefinition,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.width(66.dp).height(76.dp),
+        color = if (selected) Color(0xFF36566A) else Color(0xFFE7E7E7),
+        shape = RoundedCornerShape(2.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            if (selected) 2.dp else 1.dp,
+            if (selected) Color(0xFF58D8FF) else Color(0xFF353535)
+        )
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 3.dp)
+        ) {
+            MaterialIcon(material)
+            Text(
+                material.name,
+                color = if (selected) Color.White else Color(0xFF20252A),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun MaterialIcon(material: MaterialDefinition) {
+    val base = Color(material.color)
+    Canvas(Modifier.size(39.dp)) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+        val cy = h * 0.52f
+        val dark = Color(0xFF17212B).copy(alpha = 0.30f)
+        val shine = Color.White.copy(alpha = 0.55f)
+        when (material.phase) {
+            MaterialPhase.POWDER -> {
+                drawCircle(base, radius = w * 0.27f, center = androidx.compose.ui.geometry.Offset(cx, cy))
+                drawCircle(shine, radius = w * 0.08f, center = androidx.compose.ui.geometry.Offset(cx - w * 0.08f, cy - h * 0.09f))
+                drawCircle(base.copy(alpha = 0.8f), radius = w * 0.07f, center = androidx.compose.ui.geometry.Offset(cx - w * 0.30f, cy + h * 0.18f))
+                drawCircle(base.copy(alpha = 0.8f), radius = w * 0.06f, center = androidx.compose.ui.geometry.Offset(cx + w * 0.29f, cy + h * 0.12f))
+            }
+            MaterialPhase.LIQUID -> {
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.18f, h * 0.38f)
+                    cubicTo(w * 0.34f, h * 0.22f, w * 0.66f, h * 0.22f, w * 0.82f, h * 0.38f)
+                    lineTo(w * 0.76f, h * 0.70f)
+                    quadraticTo(cx, h * 0.88f, w * 0.24f, h * 0.70f)
+                    close()
+                }
+                drawPath(path, dark)
+                drawCircle(base, radius = w * 0.30f, center = androidx.compose.ui.geometry.Offset(cx, cy))
+                drawOval(shine, topLeft = androidx.compose.ui.geometry.Offset(w * 0.31f, h * 0.30f), size = androidx.compose.ui.geometry.Size(w * 0.18f, h * 0.07f))
+            }
+            MaterialPhase.SOLID -> {
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.18f, h * 0.72f)
+                    lineTo(w * 0.27f, h * 0.30f)
+                    lineTo(w * 0.53f, h * 0.14f)
+                    lineTo(w * 0.83f, h * 0.34f)
+                    lineTo(w * 0.78f, h * 0.76f)
+                    lineTo(w * 0.43f, h * 0.88f)
+                    close()
+                }
+                drawPath(path, dark)
+                drawPath(path, base)
+                drawLine(shine, androidx.compose.ui.geometry.Offset(w * 0.27f, h * 0.31f), androidx.compose.ui.geometry.Offset(w * 0.53f, h * 0.17f), strokeWidth = w * 0.07f)
+                drawLine(base.copy(red = (base.red * 0.72f).coerceIn(0f,1f), green = (base.green * 0.72f).coerceIn(0f,1f), blue = (base.blue * 0.72f).coerceIn(0f,1f)),
+                    androidx.compose.ui.geometry.Offset(w * 0.53f, h * 0.17f), androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.35f), strokeWidth = w * 0.08f)
+            }
+            MaterialPhase.GAS -> {
+                drawCircle(base.copy(alpha = 0.35f), radius = w * 0.29f, center = androidx.compose.ui.geometry.Offset(w * 0.39f, h * 0.55f))
+                drawCircle(base.copy(alpha = 0.65f), radius = w * 0.23f, center = androidx.compose.ui.geometry.Offset(w * 0.61f, h * 0.48f))
+                drawCircle(shine, radius = w * 0.08f, center = androidx.compose.ui.geometry.Offset(w * 0.35f, h * 0.43f))
+            }
+            MaterialPhase.ENERGY -> {
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(cx, h * 0.08f); lineTo(w * 0.30f, h * 0.55f)
+                    lineTo(w * 0.48f, h * 0.52f); lineTo(w * 0.40f, h * 0.91f)
+                    lineTo(w * 0.75f, h * 0.39f); lineTo(w * 0.55f, h * 0.43f); close()
+                }
+                drawPath(path, base)
+                drawPath(path, shine, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.035f))
+            }
+        }
+    }
+}
 
 @Composable
 private fun SandboxToolTile(
