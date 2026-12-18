@@ -5,9 +5,10 @@ import kotlin.random.Random
 /**
  * Grid-based powder, liquid and gas movement.
  *
- * Density is relative to water. The rules below are a lightweight cellular
- * approximation: buoyant phases exchange cells instead of treating every
- * occupied cell as an immovable wall.
+ * Density is relative to water. This is a lightweight cellular approximation:
+ * buoyant phases exchange cells instead of treating every occupied cell as
+ * an immovable wall. Empty regions are skipped using MaterialState's active
+ * 16×16 chunks.
  */
 class PhysicsEngine(private val registry: MaterialRegistry, private val random: Random = Random.Default) {
     private val definitions = registry.all()
@@ -26,78 +27,165 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
     }
 
     fun step(state: MaterialState) {
+        state.beginPhysicsTick()
         val w = state.width
         val h = state.height
+        val chunkColumns = state.chunkColumns
+        val chunkSize = state.chunkSize
 
-        // Bottom-up traversal prevents a particle from cascading multiple cells
-        // in one tick. Alternating scan direction reduces directional bias.
+        // Bottom-up traversal prevents falling particles from cascading through
+        // multiple rows in one tick. Inactive chunks are skipped per row.
         for (y in h - 2 downTo 0) {
+            val chunkY = y / chunkSize
             val leftFirst = random.nextBoolean()
-            for (n in 0 until w) {
-                val x = if (leftFirst) n else w - 1 - n
-                val i = y * w + x
-                val id = state.materialIds[i]
-                if (id <= 0 || id >= phase.size) continue
-                when (phase[id]) {
-                    MaterialPhase.POWDER.ordinal ->
-                        if (random.nextFloat() < movementSpeed[id]) moveFalling(state, x, y, id)
-                    MaterialPhase.LIQUID.ordinal ->
-                        if (random.nextFloat() < movementSpeed[id]) moveLiquid(state, x, y, id)
+            if (leftFirst) {
+                for (chunkX in 0 until chunkColumns) {
+                    if (!state.isChunkActive(chunkX, chunkY)) continue
+                    val startX = chunkX * chunkSize
+                    val endX = minOf(w, startX + chunkSize)
+                    for (x in startX until endX) {
+                        val i = y * w + x
+                        val id = state.materialIds[i]
+                        if (id <= 0 || id >= phase.size) continue
+                        when (phase[id]) {
+                            MaterialPhase.POWDER.ordinal ->
+                                if (random.nextFloat() < movementSpeed[id]) moveFalling(state, x, y, id)
+                            MaterialPhase.LIQUID.ordinal ->
+                                if (random.nextFloat() < movementSpeed[id]) moveLiquid(state, x, y, id)
+                        }
+                    }
+                }
+            } else {
+                for (chunkX in chunkColumns - 1 downTo 0) {
+                    if (!state.isChunkActive(chunkX, chunkY)) continue
+                    val startX = chunkX * chunkSize
+                    val endX = minOf(w, startX + chunkSize)
+                    for (x in endX - 1 downTo startX) {
+                        val i = y * w + x
+                        val id = state.materialIds[i]
+                        if (id <= 0 || id >= phase.size) continue
+                        when (phase[id]) {
+                            MaterialPhase.POWDER.ordinal ->
+                                if (random.nextFloat() < movementSpeed[id]) moveFalling(state, x, y, id)
+                            MaterialPhase.LIQUID.ordinal ->
+                                if (random.nextFloat() < movementSpeed[id]) moveLiquid(state, x, y, id)
+                        }
+                    }
                 }
             }
         }
 
         moveFlames(state)
 
-        // Light gases rise and dense gases settle. Gas can exchange with
-        // buoyantly heavier liquids/powders, creating a simple bubble effect.
+        // Light gases rise; dense gases settle. Direction-aware density checks
+        // let gas exchange with heavier/lighter gases and buoyant liquid layers.
         for (y in 1 until h) {
+            val chunkY = y / chunkSize
             val leftFirst = random.nextBoolean()
-            for (n in 0 until w) {
-                val x = if (leftFirst) n else w - 1 - n
-                val i = y * w + x
-                val id = state.materialIds[i]
-                if (id > 0 && id < phase.size && phase[id] == MaterialPhase.GAS.ordinal &&
-                    density[id] <= 0.0012f && random.nextFloat() < movementSpeed[id]) {
-                    moveGas(state, x, y, -1, id)
+            if (leftFirst) {
+                for (chunkX in 0 until chunkColumns) {
+                    if (!state.isChunkActive(chunkX, chunkY)) continue
+                    val startX = chunkX * chunkSize
+                    val endX = minOf(w, startX + chunkSize)
+                    for (x in startX until endX) {
+                        val i = y * w + x
+                        val id = state.materialIds[i]
+                        if (id > 0 && id < phase.size && phase[id] == MaterialPhase.GAS.ordinal &&
+                            density[id] <= 0.0012f && random.nextFloat() < movementSpeed[id]) {
+                            moveGas(state, x, y, -1, id)
+                        }
+                    }
+                }
+            } else {
+                for (chunkX in chunkColumns - 1 downTo 0) {
+                    if (!state.isChunkActive(chunkX, chunkY)) continue
+                    val startX = chunkX * chunkSize
+                    val endX = minOf(w, startX + chunkSize)
+                    for (x in endX - 1 downTo startX) {
+                        val i = y * w + x
+                        val id = state.materialIds[i]
+                        if (id > 0 && id < phase.size && phase[id] == MaterialPhase.GAS.ordinal &&
+                            density[id] <= 0.0012f && random.nextFloat() < movementSpeed[id]) {
+                            moveGas(state, x, y, -1, id)
+                        }
+                    }
                 }
             }
         }
+
         for (y in h - 2 downTo 0) {
+            val chunkY = y / chunkSize
             val leftFirst = random.nextBoolean()
-            for (n in 0 until w) {
-                val x = if (leftFirst) n else w - 1 - n
-                val i = y * w + x
-                val id = state.materialIds[i]
-                if (id > 0 && id < phase.size && phase[id] == MaterialPhase.GAS.ordinal &&
-                    density[id] > 0.0012f && random.nextFloat() < movementSpeed[id]) {
-                    moveGas(state, x, y, 1, id)
+            if (leftFirst) {
+                for (chunkX in 0 until chunkColumns) {
+                    if (!state.isChunkActive(chunkX, chunkY)) continue
+                    val startX = chunkX * chunkSize
+                    val endX = minOf(w, startX + chunkSize)
+                    for (x in startX until endX) {
+                        val i = y * w + x
+                        val id = state.materialIds[i]
+                        if (id > 0 && id < phase.size && phase[id] == MaterialPhase.GAS.ordinal &&
+                            density[id] > 0.0012f && random.nextFloat() < movementSpeed[id]) {
+                            moveGas(state, x, y, 1, id)
+                        }
+                    }
+                }
+            } else {
+                for (chunkX in chunkColumns - 1 downTo 0) {
+                    if (!state.isChunkActive(chunkX, chunkY)) continue
+                    val startX = chunkX * chunkSize
+                    val endX = minOf(w, startX + chunkSize)
+                    for (x in endX - 1 downTo startX) {
+                        val i = y * w + x
+                        val id = state.materialIds[i]
+                        if (id > 0 && id < phase.size && phase[id] == MaterialPhase.GAS.ordinal &&
+                            density[id] > 0.0012f && random.nextFloat() < movementSpeed[id]) {
+                            moveGas(state, x, y, 1, id)
+                        }
+                    }
                 }
             }
         }
     }
 
     private fun moveFlames(s: MaterialState) {
+        val chunkSize = s.chunkSize
         for (y in 1 until s.height) {
+            val chunkY = y / chunkSize
             val leftFirst = random.nextBoolean()
-            for (n in 0 until s.width) {
-                val x = if (leftFirst) n else s.width - 1 - n
-                val from = y * s.width + x
-                if (s.materialIds[from] != 6) continue
-                val side = if (random.nextBoolean()) -1 else 1
-                val up = from - s.width
-                val diagonalX = x + side
-                val target = when {
-                    diagonalX in 0 until s.width &&
-                        s.materialIds[up + side] == 0 && random.nextFloat() < 0.62f -> up + side
-                    s.materialIds[up] == 0 -> up
-                    x + side in 0 until s.width && s.materialIds[from + side] == 0 &&
-                        random.nextFloat() < 0.35f -> from + side
-                    else -> -1
+            if (leftFirst) {
+                for (chunkX in 0 until s.chunkColumns) {
+                    if (!s.isChunkActive(chunkX, chunkY)) continue
+                    val startX = chunkX * chunkSize
+                    val endX = minOf(s.width, startX + chunkSize)
+                    for (x in startX until endX) moveFlameCell(s, x, y)
                 }
-                if (target >= 0) s.swap(from, target)
+            } else {
+                for (chunkX in s.chunkColumns - 1 downTo 0) {
+                    if (!s.isChunkActive(chunkX, chunkY)) continue
+                    val startX = chunkX * chunkSize
+                    val endX = minOf(s.width, startX + chunkSize)
+                    for (x in endX - 1 downTo startX) moveFlameCell(s, x, y)
+                }
             }
         }
+    }
+
+    private fun moveFlameCell(s: MaterialState, x: Int, y: Int) {
+        val from = y * s.width + x
+        if (s.materialIds[from] != 6) return
+        val side = if (random.nextBoolean()) -1 else 1
+        val up = from - s.width
+        val diagonalX = x + side
+        val target = when {
+            diagonalX in 0 until s.width &&
+                s.materialIds[up + side] == 0 && random.nextFloat() < 0.62f -> up + side
+            s.materialIds[up] == 0 -> up
+            x + side in 0 until s.width && s.materialIds[from + side] == 0 &&
+                random.nextFloat() < 0.35f -> from + side
+            else -> -1
+        }
+        if (target >= 0) s.swap(from, target)
     }
 
     private fun moveGas(s: MaterialState, x: Int, y: Int, verticalDirection: Int, id: Int) {
@@ -128,7 +216,6 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
             }
         }
 
-        // Sideways diffusion is slower than buoyant movement.
         if (random.nextFloat() < 0.24f) {
             val side = if (random.nextBoolean()) -1 else 1
             val nextX = x + side
@@ -185,10 +272,6 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
         }
     }
 
-    /**
-     * A powder or liquid can move into gas. It can also sink through a less
-     * dense liquid/powder, but cannot overwrite a solid or an energy cell.
-     */
     private fun canDisplace(targetId: Int, moverId: Int): Boolean {
         if (targetId == 0) return true
         if (targetId !in phase.indices || moverId !in phase.indices) return false
@@ -206,10 +289,6 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
         return false
     }
 
-    /**
-     * Low-density gas rises through liquids/powders and can stratify above
-     * denser gases. Solids and energy cells are not displaced.
-     */
     private fun canGasDisplace(targetId: Int, gasId: Int, verticalDirection: Int): Boolean {
         if (targetId == 0) return true
         if (targetId !in phase.indices || gasId !in phase.indices) return false
