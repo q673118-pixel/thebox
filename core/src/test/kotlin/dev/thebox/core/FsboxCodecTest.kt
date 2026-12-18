@@ -16,6 +16,23 @@ class FsboxCodecTest {
         assertEquals(original.ages.toList(), restored.ages.toList())
     }
 
+    @Test fun importsSceneLargerThanPreviousAppLimitWithoutCropping() {
+        val original = MaterialState(320, 200, 500_000)
+        original.set(319, 199, 121, 412f)
+        val restored = FsboxCodec.decode(FsboxCodec.encode(original), 500_000)
+        assertEquals(320, restored.width)
+        assertEquals(200, restored.height)
+        assertEquals(121, restored.materialAt(319, 199))
+        assertEquals(412f, restored.temperatures[restored.index(319, 199)])
+    }
+
+    @Test fun rejectsSceneAboveConfiguredSafetyLimit() {
+        val original = MaterialState(320, 200, 500_000)
+        assertFailsWith<IllegalArgumentException> {
+            FsboxCodec.decode(FsboxCodec.encode(original), 50_000)
+        }
+    }
+
     @Test fun rejectsWrongMagic() {
         assertFailsWith<IllegalArgumentException> { FsboxCodec.decode(byteArrayOf(1, 2, 3, 4)) }
     }
