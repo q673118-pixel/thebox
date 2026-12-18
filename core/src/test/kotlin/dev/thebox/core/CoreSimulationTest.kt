@@ -228,7 +228,8 @@ class CoreSimulationTest {
         s.set(4, 6, 3)
 
         val pressure = HydrostaticPressureEngine()
-        repeat(3) { pressure.step(s) }
+        val fluidMotion = PhysicsEngine(MaterialRegistry.DEFAULT, Random(1))
+        repeat(12) { fluidMotion.step(s); pressure.step(s) }
         assertEquals(3, s.materialAt(4, 3))
         assertEquals(3, s.materialAt(4, 4))
     }
