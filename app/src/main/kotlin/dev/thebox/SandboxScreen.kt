@@ -95,13 +95,21 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
         }.onFailure { Toast.makeText(context, "Ошибка экспорта: ${it.message}", Toast.LENGTH_LONG).show() }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) runCatching {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: error("Не удалось прочитать файл")
-            val loaded = FsboxCodec.decode(bytes, MAX_SCENE_CELLS)
-            loadIntoCurrent(loaded)
-            Toast.makeText(context, "Сцена импортирована", Toast.LENGTH_SHORT).show()
-        }.onFailure { Toast.makeText(context, "Ошибка импорта: ${it.message}", Toast.LENGTH_LONG).show() }
+        if (uri != null) scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error("Не удалось прочитать файл")
+                    FsboxCodec.decode(bytes, MAX_SCENE_CELLS)
+                }
+            }.onSuccess { loaded ->
+                loadIntoCurrent(loaded)
+                Toast.makeText(context, "Сцена импортирована: ${loaded.width}×${loaded.height}",
+                    Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(context, "Ошибка импорта: ${it.message}", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     val visibleMaterials = remember(allMaterials, search, phaseFilter, specialFilter) {
