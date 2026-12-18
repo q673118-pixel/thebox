@@ -12,10 +12,10 @@ class CoreSimulationTest {
         assertFailsWith<IllegalArgumentException> { MaterialRegistry(listOf(m, m)) }
     }
 
-    @Test fun defaultCatalogContains185UniqueMaterials() {
+    @Test fun defaultCatalogContains186UniqueMaterials() {
         val all = MaterialRegistry.DEFAULT.all()
-        assertEquals(185, all.size)
-        assertEquals(185, all.map { it.id }.toSet().size)
+        assertEquals(186, all.size)
+        assertEquals(186, all.map { it.id }.toSet().size)
         assertTrue(all.any { it.phase == MaterialPhase.POWDER })
         assertTrue(all.any { it.phase == MaterialPhase.LIQUID })
         assertTrue(all.any { it.phase == MaterialPhase.GAS })
@@ -178,6 +178,25 @@ class CoreSimulationTest {
 
         repeat(4) { engine.step(s) }
         assertEquals(0, s.materialAt(5, 3))
+    }
+
+    @Test fun uraniumEventEmitsMovingDestructiveParticlesThatFadeOut() {
+        val s = MaterialState(31, 31)
+        for (y in 0 until 31) for (x in 0 until 31) s.set(x, y, 1)
+        s.set(15, 15, 179)
+        s.ages[s.index(15, 15)] = 99
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT, random = Random(23))
+
+        engine.step(s)
+        assertTrue((0 until s.size).any { s.materialIds[it] == 186 })
+
+        repeat(8) { engine.step(s) }
+        assertTrue((0 until s.size).any { s.materialIds[it] == 186 })
+        assertTrue((0 until s.size).any { s.materialIds[it] == 0 })
+
+        repeat(60) { engine.step(s) }
+        assertTrue((0 until s.size).none { s.materialIds[it] == 186 })
+        assertEquals(0, s.materialAt(15, 15))
     }
 
     @Test fun waterSolidifiesMoltenUranium() {
@@ -466,7 +485,7 @@ class CoreSimulationTest {
 
     @Test fun industrialConstructionMaterialsAreRegistered() {
         val registry = MaterialRegistry.DEFAULT
-        assertEquals(13, IndustrialMaterialCatalog.definitions.size)
+        assertEquals(14, IndustrialMaterialCatalog.definitions.size)
         assertTrue((171..178).all { registry[it]?.phase == MaterialPhase.SOLID })
         assertEquals("Насос охлаждения", registry.require(181).name)
     }
