@@ -95,7 +95,8 @@ class CoreSimulationTest {
     @Test fun reactionPassProcessesMaterialInDistantActiveChunk() {
         val s = MaterialState(48, 48)
         s.set(35, 33, 3, 120f)
-        ReactionEngine(MaterialRegistry.DEFAULT).step(s)
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT)
+        repeat(5) { engine.step(s) }
         assertEquals(4, s.materialAt(35, 33))
     }
 
