@@ -66,6 +66,7 @@ class ThermalEngine(private val registry: MaterialRegistry, private val ambient:
             }
         }
 
+        var changed = false
         for (chunkPosition in 0 until activeCount) {
             val chunk = state.activeChunkIndexAt(chunkPosition)
             val startX = state.chunkStartX(chunk)
@@ -76,12 +77,17 @@ class ThermalEngine(private val registry: MaterialRegistry, private val ambient:
                 val row = y * w
                 for (x in startX until endX) {
                     val i = row + x
-                    if (ids[i] != 0) {
-                        temperatures[i] = (temperatures[i] + delta[i]).coerceAtLeast(-273.15f)
+                    if (ids[i] != 0 && delta[i] != 0f) {
+                        val next = (temperatures[i] + delta[i]).coerceAtLeast(-273.15f)
+                        if (next != temperatures[i]) {
+                            temperatures[i] = next
+                            changed = true
+                        }
                     }
                 }
             }
         }
+        if (changed) state.markDirty()
     }
 
     private fun transfer(i: Int, j: Int, ids: IntArray, temperatures: FloatArray) {
