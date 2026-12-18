@@ -14,8 +14,8 @@ class CoreSimulationTest {
 
     @Test fun defaultCatalogContains177UniqueMaterials() {
         val all = MaterialRegistry.DEFAULT.all()
-        assertEquals(177, all.size)
-        assertEquals(177, all.map { it.id }.toSet().size)
+        assertEquals(178, all.size)
+        assertEquals(178, all.map { it.id }.toSet().size)
         assertTrue(all.any { it.phase == MaterialPhase.POWDER })
         assertTrue(all.any { it.phase == MaterialPhase.LIQUID })
         assertTrue(all.any { it.phase == MaterialPhase.GAS })
@@ -53,6 +53,15 @@ class CoreSimulationTest {
         repeat(20) { PhysicsEngine(registry, Random(it)).step(state) }
         assertEquals(2, state.materialAt(1, 0))
         assertEquals(0, state.materialAt(1, 1))
+    }
+
+    @Test fun uraniumActsAsAStylizedHeatSourceForNearbyWater() {
+        val s = MaterialState(2, 1)
+        s.set(0, 0, 121)
+        s.set(1, 0, 3)
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT)
+        repeat(200) { engine.step(s) }
+        assertTrue(s.temperatures[1] > 20f || s.materialAt(1, 0) == 4)
     }
 
     @Test fun boilingWaterTransitionsToSteamAfterAHeatHold() {
@@ -335,8 +344,8 @@ class CoreSimulationTest {
 
     @Test fun industrialConstructionMaterialsAreRegistered() {
         val registry = MaterialRegistry.DEFAULT
-        assertEquals(7, IndustrialMaterialCatalog.definitions.size)
-        assertTrue((171..177).all { registry[it]?.phase == MaterialPhase.SOLID })
+        assertEquals(8, IndustrialMaterialCatalog.definitions.size)
+        assertTrue((171..178).all { registry[it]?.phase == MaterialPhase.SOLID })
     }
 
 
