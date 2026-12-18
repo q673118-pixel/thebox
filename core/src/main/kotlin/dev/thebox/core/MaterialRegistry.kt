@@ -12,6 +12,6 @@ class MaterialRegistry(definitions: Iterable<MaterialDefinition>) {
     fun all(): List<MaterialDefinition> = materials.values.toList()
 
     companion object {
-        val DEFAULT = MaterialRegistry(MaterialCatalog.definitions)
+        val DEFAULT = MaterialRegistry(MaterialCatalog.definitions + IndustrialMaterialCatalog.definitions)
     }
 }
