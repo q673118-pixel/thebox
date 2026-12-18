@@ -77,6 +77,7 @@ class CoreSimulationTest {
         s.set(3, 0, 185)
         s.set(4, 0, 3) // coolant reservoir absorbs condenser heat
         s.set(2, 0, 3)
+        s.set(2, 2, 172) // closed working-fluid channel prevents surface evaporation
         val power = PowerPlantEngine()
         val thermal = ThermalEngine(MaterialRegistry.DEFAULT)
         val reactions = ReactionEngine(MaterialRegistry.DEFAULT)
@@ -109,6 +110,7 @@ class CoreSimulationTest {
         s.set(9, 20, 3, 150f)
         s.set(10, 20, 183)
         s.set(10, 19, 184)
+        s.set(9, 19, 172) // seal the working-water channel from ambient gas
         s.set(10, 21, 185)
         // Three direct coolant contacts plus a larger water reservoir.
         s.set(9, 21, 3)
