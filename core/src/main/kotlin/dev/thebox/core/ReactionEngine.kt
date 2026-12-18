@@ -156,7 +156,7 @@ class ReactionEngine(
      * bounded and only drives the sandbox heat-transfer loop.
      */
     private fun heatUranium(s: MaterialState, i: Int) {
-        if (hasAdjacentWater(s, i)) {
+        if (isCooledByWaterOrFlow(s, i)) {
             if (s.ages[i] != 0) { s.ages[i] = 0; s.markDirty() }
             s.temperatures[i] = (s.temperatures[i] - 1.2f).coerceAtLeast(20f)
             s.markDirty()
@@ -177,7 +177,7 @@ class ReactionEngine(
     }
 
     private fun processMoltenUranium(s: MaterialState, i: Int) {
-        if (hasAdjacentWater(s, i)) {
+        if (isCooledByWaterOrFlow(s, i)) {
             change(s, i, 180) // cooled, solidified uranium
             s.temperatures[i] = 45f
             return
@@ -241,6 +241,17 @@ class ReactionEngine(
 
     private fun hasAdjacentWater(s: MaterialState, i: Int): Boolean =
         adjacentIndex(s, i, waterId) >= 0
+
+    private fun isCooledByWaterOrFlow(s: MaterialState, i: Int): Boolean =
+        hasAdjacentWater(s, i) || hasAdjacentCoolingFlow(s, i)
+
+    private fun hasAdjacentCoolingFlow(s: MaterialState, i: Int): Boolean {
+        var flowing = false
+        forEachNeighbor(s, i) { neighbor ->
+            if (s.materialIds[neighbor] == 178 && s.ages[neighbor] > 0) flowing = true
+        }
+        return flowing
+    }
 
     private fun countUraniumCluster(s: MaterialState, origin: Int): Int {
         // Count nearby uranium cells in a bounded 25×25 gameplay neighborhood.
