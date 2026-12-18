@@ -183,7 +183,7 @@ class ReactionEngine(
             // stable while allowing heat to enter the generator and water via
             // ThermalEngine; do not replace that transfer with a timer.
             s.ages[i] = 0
-            s.temperatures[i] = (s.temperatures[i] + 0.9f).coerceAtMost(220f)
+            s.temperatures[i] = (s.temperatures[i] + 3.5f).coerceAtMost(220f)
             s.markDirty()
             heatNeighbours(s, i)
             return
