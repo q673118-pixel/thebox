@@ -95,15 +95,7 @@ class MaterialState(val width: Int, val height: Int, maxCells: Int = 200_000) {
         val chunk = (y / chunkSize) * chunkColumns + x / chunkSize
         if (!activeChunkFlags[chunk]) {
             activeChunkFlags[chunk] = true
-            // Keep the compact list in descending chunk order. Reaction and
-            // thermal passes can traverse it without allocating or sorting.
-            var insertAt = activeCount
-            while (insertAt > 0 && activeChunkIndices[insertAt - 1] < chunk) {
-                activeChunkIndices[insertAt] = activeChunkIndices[insertAt - 1]
-                insertAt--
-            }
-            activeChunkIndices[insertAt] = chunk
-            activeCount++
+            activeChunkIndices[activeCount++] = chunk
         }
     }
 
