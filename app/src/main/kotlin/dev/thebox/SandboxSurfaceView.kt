@@ -159,6 +159,21 @@ class SandboxSurfaceView(
                         val edge = (x + y) and 3
                         shade(base, if (edge == 0) 1.18f else 0.94f + fine * 0.008f)
                     }
+                    id == 182 -> {
+                        val pulse = (snapshotAges[i] + x + y) and 7
+                        shade(blend(base, 0xFFFFC078.toInt(), 0.42f),
+                            if (pulse < 3) 1.18f else 0.94f)
+                    }
+                    id == 183 -> {
+                        val charged = snapshotAges[i].coerceIn(0, 24) / 24f
+                        blend(base, 0xFF65D9F2.toInt(), 0.18f + charged * 0.58f)
+                    }
+                    id == 184 -> {
+                        val output = snapshotAges[i].coerceIn(0, 40) / 40f
+                        blend(base, 0xFF8DFFB6.toInt(), 0.18f + output * 0.62f)
+                    }
+                    id == 185 -> shade(blend(base, 0xFF72CBEF.toInt(), 0.38f),
+                        if (((x + y) and 3) == 0) 1.12f else 0.96f)
                     id == 6 -> {
                         val flicker = (grain * 3 + snapshotAges[i] * 5 + x * 11) and 31
                         when {
