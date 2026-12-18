@@ -88,6 +88,27 @@ class PowerPlantEngine(
     }
 
     private fun processCondenser(s: MaterialState, i: Int) {
+        // Reject condenser heat into every adjacent coolant-water cell. The
+        // transfer is capacity-weighted in game units and is later spread by
+        // ThermalEngine through the larger cooling reservoir.
+        val x = i % s.width
+        val y = i / s.width
+        var cooled = false
+        fun transferCoolant(n: Int) {
+            if (s.materialIds[n] != waterId || s.temperatures[i] <= s.temperatures[n]) return
+            val energy = ((s.temperatures[i] - s.temperatures[n]) * 0.08f)
+                .coerceIn(0f, 2f)
+            if (energy <= 0f) return
+            s.temperatures[i] -= energy * 0.7f
+            s.temperatures[n] += energy * 0.3f
+            cooled = true
+        }
+        if (x > 0) transferCoolant(i - 1)
+        if (x + 1 < s.width) transferCoolant(i + 1)
+        if (y > 0) transferCoolant(i - s.width)
+        if (y + 1 < s.height) transferCoolant(i + s.width)
+        if (cooled) s.markDirty()
+
         if (s.temperatures[i] > 45f) return
         val steam = adjacentIndex(s, i) { n -> s.materialIds[n] == steamId }
         if (steam < 0) return
