@@ -75,7 +75,11 @@ class CoreSimulationTest {
             reactions.step(s)
         }
 
-        assertTrue(s.ages[s.index(4, 1)] > 0)
+        assertTrue(s.ages[s.index(4, 1)] > 0,
+            "generator=${s.ages[s.index(4, 1)]}, uraniumTemp=${s.temperatures[s.index(0, 1)]}, " +
+                "steamGeneratorTemp=${s.temperatures[s.index(1, 1)]}, waterId=${s.materialAt(2, 1)}, " +
+                "waterTemp=${s.temperatures[s.index(2, 1)]}, turbineAge=${s.ages[s.index(3, 1)]}, " +
+                "condenserTemp=${s.temperatures[s.index(3, 0)]}")
         assertEquals(3, s.materialAt(2, 1)) // condensed working fluid returns to the loop
         assertEquals(121, s.materialAt(0, 1))
         assertTrue(s.temperatures[s.index(4, 0)] > 20f) // coolant absorbed heat
