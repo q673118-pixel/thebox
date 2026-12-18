@@ -22,6 +22,8 @@ object IndustrialMaterialCatalog {
         MaterialDefinition(177, "Промышленное стекло", MaterialPhase.SOLID, 2.50f,
             color = 0xFF9ABBCB.toInt(), heatCapacity = 0.84f, conductivity = 0.62f),
         MaterialDefinition(178, "Труба", MaterialPhase.SOLID, 7.80f,
-            color = 0xFF788A9A.toInt(), heatCapacity = 0.50f, conductivity = 0.44f)
+            color = 0xFF788A9A.toInt(), heatCapacity = 0.50f, conductivity = 0.44f),
+        MaterialDefinition(181, "Насос охлаждения", MaterialPhase.SOLID, 7.20f,
+            color = 0xFF3C86A8.toInt(), heatCapacity = 0.62f, conductivity = 0.38f)
     )
 }
