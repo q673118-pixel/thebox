@@ -167,28 +167,20 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
         moveFalling(s, x, y, id)
         if (s.materialIds[from] != id) return
 
-        val spread = when {
-            viscosity[id] < 0.12f -> 4
-            viscosity[id] < 0.24f -> 3
-            viscosity[id] < 0.45f -> 2
-            else -> 1
-        }
+        // One-cell lateral motion avoids teleporting across a basin. Viscosity
+        // controls how readily a liquid spreads when gravity cannot move it.
         val firstDirection = if (random.nextBoolean()) -1 else 1
-        val lateralChance = (0.76f - viscosity[id] * 0.48f).coerceIn(0.22f, 0.76f)
-
-        // Try both sides. Empty cells and buoyantly lighter phases are open
-        // flow paths; denser liquids and powders remain barriers to this fluid.
-        for (directionPass in 0..1) {
-            val direction = if (directionPass == 0) firstDirection else -firstDirection
-            for (distance in 1..spread) {
-                val targetX = x + direction * distance
-                if (targetX !in 0 until s.width) break
-                val target = from + direction * distance
-                if (!canDisplace(s.materialIds[target], id)) break
-                if (distance == spread || random.nextFloat() < lateralChance) {
-                    s.swap(from, target)
-                    return
-                }
+        val lateralChance = (0.82f - viscosity[id] * 0.58f).coerceIn(0.18f, 0.82f)
+        for (pass in 0..1) {
+            val direction = if (pass == 0) firstDirection else -firstDirection
+            val targetX = x + direction
+            if (targetX !in 0 until s.width) continue
+            val target = from + direction
+            val targetId = s.materialIds[target]
+            if (canDisplace(targetId, id) &&
+                (targetId != 0 || random.nextFloat() < lateralChance)) {
+                s.swap(from, target)
+                return
             }
         }
     }
