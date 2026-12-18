@@ -64,6 +64,7 @@ class MaterialMixingEngine(private val registry: MaterialRegistry) {
         s.temperatures[bIndex] = mixedTemperature
         s.ages[aIndex] = 0
         s.ages[bIndex] = 0
+        s.markDirty()
     }
 
     private fun pair(a: Int, b: Int): Long {
