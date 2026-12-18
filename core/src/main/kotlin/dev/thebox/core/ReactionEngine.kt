@@ -276,18 +276,29 @@ class ReactionEngine(
 
     private fun emitSmoke(s: MaterialState, x: Int, y: Int, temperature: Float) {
         if (y <= 0) return
-        val above = (y - 1) * s.width + x
-        if (s.materialIds[above] == 0) {
-            // Keep smoke visually present but prevent dense, runaway clouds.
-            val localSmoke = (above - s.width - 1).coerceAtLeast(0)
-            var nearby = 0
-            for (k in localSmoke..above) if (s.materialIds[k] == smokeId) nearby++
-            if (nearby < 3) {
-                s.materialIds[above] = smokeId
-                s.markActive(above)
-                s.temperatures[above] = max(90f, temperature * 0.5f)
-                s.ages[above] = 0
+        val aboveX = x
+        val aboveY = y - 1
+        val above = aboveY * s.width + aboveX
+        if (s.materialIds[above] != 0) return
+
+        // Count actual neighboring smoke cells in a 3×3 area. The previous
+        // linear-index range accidentally counted unrelated cells on the row.
+        var nearby = 0
+        for (dy in -1..1) {
+            val ny = aboveY + dy
+            if (ny !in 0 until s.height) continue
+            for (dx in -1..1) {
+                if (dx == 0 && dy == 0) continue
+                val nx = aboveX + dx
+                if (nx !in 0 until s.width) continue
+                if (s.materialIds[ny * s.width + nx] == smokeId) nearby++
             }
+        }
+        if (nearby < 3) {
+            s.materialIds[above] = smokeId
+            s.markActive(above)
+            s.temperatures[above] = max(90f, temperature * 0.5f)
+            s.ages[above] = 0
         }
     }
 
