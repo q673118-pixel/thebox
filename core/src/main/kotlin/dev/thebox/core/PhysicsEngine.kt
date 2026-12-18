@@ -108,20 +108,20 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
             val diagonalX = x + firstSide
             if (diagonalX in 0 until s.width) {
                 val diagonal = targetY * s.width + diagonalX
-                if (canGasDisplace(s.materialIds[diagonal], id)) {
+                if (canGasDisplace(s.materialIds[diagonal], id, verticalDirection)) {
                     s.swap(from, diagonal)
                     return
                 }
             }
             val straight = targetY * s.width + x
-            if (canGasDisplace(s.materialIds[straight], id)) {
+            if (canGasDisplace(s.materialIds[straight], id, verticalDirection)) {
                 s.swap(from, straight)
                 return
             }
             val otherX = x - firstSide
             if (otherX in 0 until s.width) {
                 val otherDiagonal = targetY * s.width + otherX
-                if (canGasDisplace(s.materialIds[otherDiagonal], id) && random.nextFloat() < 0.55f) {
+                if (canGasDisplace(s.materialIds[otherDiagonal], id, verticalDirection) && random.nextFloat() < 0.55f) {
                     s.swap(from, otherDiagonal)
                     return
                 }
@@ -132,12 +132,12 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
         if (random.nextFloat() < 0.24f) {
             val side = if (random.nextBoolean()) -1 else 1
             val nextX = x + side
-            if (nextX in 0 until s.width && canGasDisplace(s.materialIds[from + side], id)) {
+            if (nextX in 0 until s.width && canGasDisplace(s.materialIds[from + side], id, 0)) {
                 s.swap(from, from + side)
                 return
             }
             val otherX = x - side
-            if (otherX in 0 until s.width && canGasDisplace(s.materialIds[from - side], id)) {
+            if (otherX in 0 until s.width && canGasDisplace(s.materialIds[from - side], id, 0)) {
                 s.swap(from, from - side)
             }
         }
@@ -210,13 +210,17 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
      * Low-density gas rises through liquids/powders and can stratify above
      * denser gases. Solids and energy cells are not displaced.
      */
-    private fun canGasDisplace(targetId: Int, gasId: Int): Boolean {
+    private fun canGasDisplace(targetId: Int, gasId: Int, verticalDirection: Int): Boolean {
         if (targetId == 0) return true
         if (targetId !in phase.indices || gasId !in phase.indices) return false
         return when (phase[targetId]) {
-            MaterialPhase.GAS.ordinal,
+            MaterialPhase.GAS.ordinal -> when (verticalDirection) {
+                1 -> density[gasId] > density[targetId]
+                else -> density[gasId] < density[targetId]
+            }
             MaterialPhase.LIQUID.ordinal,
-            MaterialPhase.POWDER.ordinal -> density[gasId] < density[targetId]
+            MaterialPhase.POWDER.ordinal -> verticalDirection == -1 &&
+                density[gasId] < density[targetId]
             else -> false
         }
     }
