@@ -101,7 +101,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
             val specialMatch = when (specialFilter) {
                 "Химия" -> it.id in 125..140 || it.id == 151 || it.id == 155
                 "Радиоактивные" -> it.id in 121..124
-                "Промышленные" -> it.id in 171..177
+                "Промышленные" -> it.id in 171..178
                 else -> true
             }
             specialMatch && (phaseFilter == null || it.phase == phaseFilter) &&
