@@ -84,7 +84,7 @@ class PowerPlantEngine(
 
     private fun processCondenser(s: MaterialState, i: Int) {
         if (s.temperatures[i] > 45f) return
-        val steam = adjacentIndex(s, i) { it == steamId }
+        val steam = adjacentIndex(s, i) { n -> s.materialIds[n] == steamId }
         if (steam < 0) return
         s.materialIds[steam] = waterId
         s.temperatures[steam] = 35f
