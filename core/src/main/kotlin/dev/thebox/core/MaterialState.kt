@@ -17,6 +17,8 @@ class MaterialState(val width: Int, val height: Int, maxCells: Int = 200_000) {
     private val activeChunkIndices: IntArray
     private var activeCount = 0
     private var ticksSinceChunkRebuild = 0
+    var mutationVersion: Long = 0L
+        private set
 
     val activeChunkCount: Int get() = activeCount
 
@@ -49,6 +51,7 @@ class MaterialState(val width: Int, val height: Int, maxCells: Int = 200_000) {
         temperatures[i] = temperature
         ages[i] = 0
         markActive(i)
+        markDirty()
     }
 
     fun copyFromCentered(source: MaterialState) {
@@ -68,6 +71,7 @@ class MaterialState(val width: Int, val height: Int, maxCells: Int = 200_000) {
             }
         }
         rebuildActiveChunks()
+        markDirty()
     }
 
     fun clear() {
@@ -77,6 +81,7 @@ class MaterialState(val width: Int, val height: Int, maxCells: Int = 200_000) {
         activeChunkFlags.fill(false)
         activeCount = 0
         ticksSinceChunkRebuild = 0
+        markDirty()
     }
 
     fun swap(a: Int, b: Int) {
@@ -86,6 +91,12 @@ class MaterialState(val width: Int, val height: Int, maxCells: Int = 200_000) {
         val age = ages[a]; ages[a] = ages[b]; ages[b] = age
         markActive(a)
         markActive(b)
+        markDirty()
+    }
+
+    /** Call after direct temperature/age/material-array updates in simulation engines. */
+    fun markDirty() {
+        mutationVersion++
     }
 
     fun markActive(index: Int) {
