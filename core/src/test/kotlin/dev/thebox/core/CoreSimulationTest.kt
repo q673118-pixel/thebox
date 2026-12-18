@@ -190,9 +190,47 @@ class CoreSimulationTest {
         assertTrue((0 until s.size).any { s.materialIds[it] == 186 })
         assertTrue((0 until s.size).any { s.materialIds[it] == 0 })
 
-        repeat(60) { engine.step(s) }
+        repeat(400) { engine.step(s) }
         assertTrue((0 until s.size).none { s.materialIds[it] == 186 })
         assertEquals(0, s.materialAt(15, 15))
+    }
+
+
+    @Test fun uraniumParticleLivesEighteenSecondsAtDefaultSimulationRate() {
+        val s = MaterialState(3, 3)
+        s.set(1, 1, 186)
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT)
+        repeat(360) { engine.step(s) }
+        assertEquals(186, s.materialAt(1, 1))
+        engine.step(s)
+        assertEquals(0, s.materialAt(1, 1))
+    }
+
+    @Test fun hydrostaticPressureRaisesWaterInAConnectedRiser() {
+        val s = MaterialState(7, 8)
+        // Outer walls and floor.
+        for (y in 1..6) {
+            s.set(0, y, 1)
+            s.set(6, y, 1)
+        }
+        for (x in 0..6) s.set(x, 7, 1)
+        // Divider has a bottom connection; the right-hand riser is narrow.
+        for (y in 1..5) {
+            s.set(3, y, 1)
+            s.set(5, y, 1)
+        }
+        // Left reservoir and the connecting bottom channel.
+        for (y in 3..6) {
+            s.set(1, y, 3)
+            s.set(2, y, 3)
+        }
+        s.set(3, 6, 3)
+        s.set(4, 6, 3)
+
+        val pressure = HydrostaticPressureEngine()
+        repeat(3) { pressure.step(s) }
+        assertEquals(3, s.materialAt(4, 3))
+        assertEquals(3, s.materialAt(4, 4))
     }
 
     @Test fun waterSolidifiesMoltenUranium() {
