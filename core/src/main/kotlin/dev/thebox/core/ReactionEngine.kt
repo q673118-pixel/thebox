@@ -80,6 +80,21 @@ class ReactionEngine(
     }
 
     fun step(state: MaterialState) {
+        // Clear the per-tick movement marker before processing existing pixels.
+        // Newly emitted/moved pixels are marked so scan order cannot move them twice.
+        val particleChunkCount = state.activeChunkCount
+        for (position in particleChunkCount - 1 downTo 0) {
+            val chunk = state.activeChunkIndexAt(position)
+            for (y in state.chunkEndY(chunk) - 1 downTo state.chunkStartY(chunk)) {
+                val row = y * state.width
+                for (x in state.chunkEndX(chunk) - 1 downTo state.chunkStartX(chunk)) {
+                    val index = row + x
+                    if (state.materialIds[index] == 186 && (state.ages[index] and 0x100) != 0) {
+                        state.ages[index] = state.ages[index] and 0xFF
+                    }
+                }
+            }
+        }
         // Reactions only need to visit chunks containing material. The count is
         // snapshotted so cells emitted during this pass are processed next tick.
         val activeCount = state.activeChunkCount
@@ -97,7 +112,7 @@ class ReactionEngine(
                 when (id) {
                     121 -> heatUranium(state, i)
                     179 -> processMoltenUranium(state, i)
-                    186 -> processUraniumParticle(state, i)
+                    186 -> if ((state.ages[i] and 0x100) == 0) processUraniumParticle(state, i)
                     180 -> if (hasAdjacentWater(state, i)) { /* remains solid */ }
                     waterId -> processWater(state, i)
                     10, 11, 14 -> reactAt(state, i)
@@ -202,7 +217,7 @@ class ReactionEngine(
                     if (s.materialIds[at] != 186) {
                         s.materialIds[at] = 186
                         s.temperatures[at] = 900f
-                        s.ages[at] = direction // age 0, direction packed in low 3 bits
+                        s.ages[at] = 0x100 or direction // movement marker + direction
                         s.markActive(at)
                         s.markDirty()
                     }
@@ -219,7 +234,7 @@ class ReactionEngine(
      * ages packs (lifetime << 3) | direction, keeping the state serializable.
      */
     private fun processUraniumParticle(s: MaterialState, i: Int) {
-        val packed = s.ages[i]
+        val packed = s.ages[i] and 0xFF
         val direction = packed and 7
         val lifetime = packed ushr 3
         if (lifetime >= 28) {
@@ -243,7 +258,7 @@ class ReactionEngine(
         }
         s.materialIds[target] = 186
         s.temperatures[target] = (900f - lifetime * 27f).coerceAtLeast(120f)
-        s.ages[target] = ((lifetime + 1) shl 3) or direction
+        s.ages[target] = 0x100 or ((lifetime + 1) shl 3) or direction
         s.materialIds[i] = 0
         s.temperatures[i] = 20f
         s.ages[i] = 0
