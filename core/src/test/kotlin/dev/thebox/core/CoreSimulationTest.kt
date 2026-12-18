@@ -97,7 +97,6 @@ class CoreSimulationTest {
         assertTrue(sawSteam, "Working water never reached steam phase")
         assertTrue(sawTurbine, "Turbine never received steam")
         assertTrue(sawCondensate, "Condenser never returned water")
-        assertTrue(sawCondensate) // working fluid returned during the run
         assertEquals(121, s.materialAt(0, 1))
         assertTrue(s.temperatures[s.index(4, 0)] > 20f) // coolant absorbed heat
     }
@@ -304,7 +303,7 @@ class CoreSimulationTest {
         val waterBefore = s.materialIds.count { it == 3 }
         val pressure = HydrostaticPressureEngine()
         val fluidMotion = PhysicsEngine(MaterialRegistry.DEFAULT, Random(1))
-        repeat(12) {
+        repeat(30) {
             fluidMotion.step(s)
             pressure.step(s)
         }
