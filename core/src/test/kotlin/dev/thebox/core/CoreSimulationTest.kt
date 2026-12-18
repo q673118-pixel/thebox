@@ -12,10 +12,10 @@ class CoreSimulationTest {
         assertFailsWith<IllegalArgumentException> { MaterialRegistry(listOf(m, m)) }
     }
 
-    @Test fun defaultCatalogContains177UniqueMaterials() {
+    @Test fun defaultCatalogContains180UniqueMaterials() {
         val all = MaterialRegistry.DEFAULT.all()
-        assertEquals(178, all.size)
-        assertEquals(178, all.map { it.id }.toSet().size)
+        assertEquals(180, all.size)
+        assertEquals(180, all.map { it.id }.toSet().size)
         assertTrue(all.any { it.phase == MaterialPhase.POWDER })
         assertTrue(all.any { it.phase == MaterialPhase.LIQUID })
         assertTrue(all.any { it.phase == MaterialPhase.GAS })
