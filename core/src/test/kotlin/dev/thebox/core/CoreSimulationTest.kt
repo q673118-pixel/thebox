@@ -12,10 +12,10 @@ class CoreSimulationTest {
         assertFailsWith<IllegalArgumentException> { MaterialRegistry(listOf(m, m)) }
     }
 
-    @Test fun defaultCatalogContains180UniqueMaterials() {
+    @Test fun defaultCatalogContains181UniqueMaterials() {
         val all = MaterialRegistry.DEFAULT.all()
-        assertEquals(180, all.size)
-        assertEquals(180, all.map { it.id }.toSet().size)
+        assertEquals(181, all.size)
+        assertEquals(181, all.map { it.id }.toSet().size)
         assertTrue(all.any { it.phase == MaterialPhase.POWDER })
         assertTrue(all.any { it.phase == MaterialPhase.LIQUID })
         assertTrue(all.any { it.phase == MaterialPhase.GAS })
@@ -53,6 +53,54 @@ class CoreSimulationTest {
         repeat(20) { PhysicsEngine(registry, Random(it)).step(state) }
         assertEquals(2, state.materialAt(1, 0))
         assertEquals(0, state.materialAt(1, 1))
+    }
+
+    @Test fun pumpActivatesOnlyItsConnectedPipeNetworkWhenWaterIsAvailable() {
+        val s = MaterialState(5, 3)
+        s.set(0, 1, 3)
+        s.set(1, 1, 181)
+        s.set(2, 1, 178)
+        s.set(3, 1, 178)
+        val engine = CoolingCirculationEngine()
+
+        engine.step(s)
+        assertEquals(1, s.ages[s.index(2, 1)])
+        assertEquals(1, s.ages[s.index(3, 1)])
+
+        s.set(0, 1, 0)
+        engine.step(s)
+        assertEquals(0, s.ages[s.index(2, 1)])
+        assertEquals(0, s.ages[s.index(3, 1)])
+    }
+
+    @Test fun activeCoolingPipePreventsUraniumOverheat() {
+        val s = MaterialState(4, 3)
+        s.set(0, 1, 3)
+        s.set(1, 1, 181)
+        s.set(2, 1, 178)
+        s.set(2, 2, 121)
+        val cooling = CoolingCirculationEngine()
+        val reactions = ReactionEngine(MaterialRegistry.DEFAULT)
+
+        repeat(350) {
+            cooling.step(s)
+            reactions.step(s)
+        }
+
+        assertEquals(121, s.materialAt(2, 2))
+        assertEquals(0, s.ages[s.index(2, 2)])
+        assertTrue(s.ages[s.index(2, 1)] > 0)
+    }
+
+    @Test fun activeCoolingPipeSolidifiesMoltenUranium() {
+        val s = MaterialState(4, 3)
+        s.set(0, 1, 3)
+        s.set(1, 1, 181)
+        s.set(2, 1, 178)
+        s.set(2, 2, 179)
+        CoolingCirculationEngine().step(s)
+        ReactionEngine(MaterialRegistry.DEFAULT).step(s)
+        assertEquals(180, s.materialAt(2, 2))
     }
 
     @Test fun adjacentWaterKeepsUraniumCooledAndResetsOverheatProgress() {
@@ -388,8 +436,9 @@ class CoreSimulationTest {
 
     @Test fun industrialConstructionMaterialsAreRegistered() {
         val registry = MaterialRegistry.DEFAULT
-        assertEquals(8, IndustrialMaterialCatalog.definitions.size)
+        assertEquals(9, IndustrialMaterialCatalog.definitions.size)
         assertTrue((171..178).all { registry[it]?.phase == MaterialPhase.SOLID })
+        assertEquals("Насос охлаждения", registry.require(181).name)
     }
 
 
