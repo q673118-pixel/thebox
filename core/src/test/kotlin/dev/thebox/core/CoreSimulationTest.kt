@@ -55,13 +55,15 @@ class CoreSimulationTest {
         assertEquals(0, state.materialAt(1, 1))
     }
 
-    @Test fun uraniumActsAsAStylizedHeatSourceForNearbyWater() {
+    @Test fun adjacentWaterKeepsUraniumCooledAndResetsOverheatProgress() {
         val s = MaterialState(2, 1)
         s.set(0, 0, 121)
         s.set(1, 0, 3)
         val engine = ReactionEngine(MaterialRegistry.DEFAULT)
-        repeat(200) { engine.step(s) }
-        assertTrue(s.temperatures[1] > 20f || s.materialAt(1, 0) == 4)
+        repeat(350) { engine.step(s) }
+        assertEquals(121, s.materialAt(0, 0))
+        assertEquals(3, s.materialAt(1, 0))
+        assertEquals(0, s.ages[0])
     }
 
     @Test fun uraniumMeltsAfterFifteenSecondsWithoutCooling() {
