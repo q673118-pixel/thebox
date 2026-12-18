@@ -9,7 +9,6 @@ class PowerPlantEngine(
     private val steamId: Int = 4,
     private val uraniumId: Int = 121,
     private val moltenUraniumId: Int = 179,
-    private val pipeId: Int = 178,
     private val steamGeneratorId: Int = 182,
     private val turbineId: Int = 183,
     private val generatorId: Int = 184,
@@ -35,9 +34,7 @@ class PowerPlantEngine(
     }
 
     private fun processSteamGenerator(s: MaterialState, i: Int) {
-        val hotSource = adjacentIndex(s, i) {
-            (it == uraniumId || it == moltenUraniumId) && s.temperatures[neighborIndex] >= 45f
-        }
+        val hotSource = adjacentIndex(s, i) { id -> id == uraniumId || id == moltenUraniumId }
         val water = adjacentIndex(s, i) { it == waterId }
         if (hotSource < 0 || water < 0) {
             if (s.ages[i] != 0) { s.ages[i] = 0; s.markDirty() }
@@ -86,8 +83,6 @@ class PowerPlantEngine(
         s.markDirty()
     }
 
-    private var neighborIndex: Int = -1
-
     private inline fun adjacentIndex(
         s: MaterialState,
         index: Int,
@@ -95,14 +90,10 @@ class PowerPlantEngine(
     ): Int {
         val x = index % s.width
         val y = index / s.width
-        fun check(candidate: Int): Boolean {
-            neighborIndex = candidate
-            return predicate(s.materialIds[candidate])
-        }
-        if (x > 0 && check(index - 1)) return index - 1
-        if (x + 1 < s.width && check(index + 1)) return index + 1
-        if (y > 0 && check(index - s.width)) return index - s.width
-        if (y + 1 < s.height && check(index + s.width)) return index + s.width
+        if (x > 0 && predicate(s.materialIds[index - 1])) return index - 1
+        if (x + 1 < s.width && predicate(s.materialIds[index + 1])) return index + 1
+        if (y > 0 && predicate(s.materialIds[index - s.width])) return index - s.width
+        if (y + 1 < s.height && predicate(s.materialIds[index + s.width])) return index + s.width
         return -1
     }
 }
