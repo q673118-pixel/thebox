@@ -63,17 +63,21 @@ class CoreSimulationTest {
         s.set(3, 1, 183)
         s.set(4, 1, 184)
         s.set(3, 0, 185)
+        s.set(4, 0, 3) // coolant reservoir absorbs condenser heat
         val power = PowerPlantEngine()
+        val thermal = ThermalEngine(MaterialRegistry.DEFAULT)
         val reactions = ReactionEngine(MaterialRegistry.DEFAULT)
 
-        repeat(80) {
+        repeat(1_600) { tick ->
+            if (tick % 4 == 0) thermal.step(s)
             power.step(s)
             reactions.step(s)
         }
 
         assertTrue(s.ages[s.index(4, 1)] > 0)
-        assertEquals(3, s.materialAt(2, 1)) // condenser returns game water to the loop
+        assertEquals(3, s.materialAt(2, 1)) // condensed working fluid returns to the loop
         assertEquals(121, s.materialAt(0, 1))
+        assertTrue(s.temperatures[s.index(4, 0)] > 20f) // coolant absorbed heat
     }
 
     @Test fun condenserReturnsSteamToWaterInTheGameCycle() {
