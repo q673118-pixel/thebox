@@ -61,6 +61,13 @@ class CoreSimulationTest {
         assertEquals(4, s.materialAt(0, 0))
     }
 
+    @Test fun reactionPassProcessesMaterialInDistantActiveChunk() {
+        val s = MaterialState(48, 48)
+        s.set(35, 33, 3, 120f)
+        ReactionEngine(MaterialRegistry.DEFAULT).step(s)
+        assertEquals(4, s.materialAt(35, 33))
+    }
+
     @Test fun waterFreezesAndIceMelts() {
         val engine = ReactionEngine(MaterialRegistry.DEFAULT)
         val s = MaterialState(2, 2)
