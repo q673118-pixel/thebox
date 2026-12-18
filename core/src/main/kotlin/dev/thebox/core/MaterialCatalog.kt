@@ -175,6 +175,8 @@ object MaterialCatalog {
 
         // 50 additional materials (IDs 121..170). Properties are game-simulation parameters.
         add(m(121, "Уран", MaterialPhase.SOLID, 19.1f, 0xFF8DAD45, heat = 0.12f, conductivity = 0.28f))
+        add(m(179, "Ядерный расплав", MaterialPhase.LIQUID, 8.5f, 0xFFFFC84A, heat = 0.18f, conductivity = 0.35f, viscosity = 0.72f))
+        add(m(180, "Застывший уран", MaterialPhase.SOLID, 18.0f, 0xFFB9A77A, heat = 0.16f, conductivity = 0.25f))
         add(m(122, "Плутоний", MaterialPhase.SOLID, 19.8f, 0xFF7C9B3D, heat = 0.13f, conductivity = 0.25f))
         add(m(123, "Радий", MaterialPhase.SOLID, 5.5f, 0xFFB8D66A, heat = 0.14f, conductivity = 0.18f))
         add(m(124, "Торий", MaterialPhase.SOLID, 11.7f, 0xFF9DAA55, heat = 0.13f, conductivity = 0.2f))
