@@ -4,15 +4,37 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:fillColor="#26313D" android:pathData="M54,19 L85,36 L54,54 L23,36 Z"/>
-    <path android:fillColor="#D98A32" android:pathData="M23,36 L54,54 L54,86 L23,68 Z"/>
-    <path android:fillColor="#167FA8" android:pathData="M85,36 L54,54 L54,86 L85,68 Z"/>
-    <path android:fillColor="#F4C76B" android:pathData="M54,25 L75,37 L54,49 L33,37 Z"/>
-    <path android:fillColor="#FFF0B0" android:pathData="M54,25 L75,37 L54,42 Z"/>
-    <path android:fillColor="#E9A13B" android:pathData="M33,37 L54,49 L54,54 L33,42 Z"/>
-    <path android:fillColor="#58C7E8" android:pathData="M75,37 L54,49 L54,54 L75,42 Z"/>
-    <path android:fillColor="#FFCF52" android:pathData="M42,35 L47,38 L44,42 L39,39 Z"/>
-    <path android:fillColor="#FF7043" android:pathData="M55,34 L60,37 L57,41 L52,38 Z"/>
-    <path android:fillColor="#78D7F2" android:pathData="M66,38 L71,41 L68,45 L63,42 Z"/>
-    <path android:fillColor="#00000000" android:strokeColor="#E9F0F4" android:strokeWidth="2.2" android:strokeLineJoin="round" android:pathData="M23,36 L54,54 L85,36 M54,54 L54,86 M23,36 L23,68 L54,86 L85,68 L85,36"/>
+    <!-- Rear wall of the sandbox -->
+    <path android:fillColor="#263849"
+        android:pathData="M54,17 L84,33 L54,50 L24,33 Z"/>
+    <!-- Left and right walls -->
+    <path android:fillColor="#D98232"
+        android:pathData="M24,33 L54,50 L54,84 L24,67 Z"/>
+    <path android:fillColor="#167D9D"
+        android:pathData="M84,33 L54,50 L54,84 L84,67 Z"/>
+    <!-- Material surface inside the box -->
+    <path android:fillColor="#F5C65B"
+        android:pathData="M31,36 L54,48 L77,36 L54,24 Z"/>
+    <path android:fillColor="#FFE69A"
+        android:pathData="M37,36 L54,27 L71,36 L54,45 Z"/>
+    <!-- Falling material grains -->
+    <path android:fillColor="#FF7043"
+        android:pathData="M40,19 L44,21 L42,26 L38,24 Z"/>
+    <path android:fillColor="#FFD45C"
+        android:pathData="M54,13 L59,16 L56,22 L51,19 Z"/>
+    <path android:fillColor="#69D7F2"
+        android:pathData="M68,20 L72,22 L70,27 L66,25 Z"/>
+    <!-- Clean, high-contrast box outline -->
+    <path android:fillColor="#00000000"
+        android:strokeColor="#F0F5F8"
+        android:strokeWidth="2.6"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M24,33 L54,50 L84,33 M24,33 L24,67 L54,84 L84,67 L84,33 M54,50 L54,84"/>
+    <!-- Top rim highlights -->
+    <path android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeAlpha="0.65"
+        android:strokeWidth="1.5"
+        android:pathData="M30,34 L54,47 L78,34"/>
 </vector>
