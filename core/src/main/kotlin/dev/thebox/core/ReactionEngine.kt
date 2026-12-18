@@ -209,9 +209,10 @@ class ReactionEngine(
                     val distanceSquared = dx * dx + dy * dy
                     if (distanceSquared > previousRadiusSquared && distanceSquared <= radiusSquared) {
                         val at = y * s.width + x
-                        // Keep other molten cells alive so their own event state
-                        // is not accidentally reset while the wave is advancing.
-                        if (at != i && s.materialIds[at] != 0 && s.materialIds[at] != 179) {
+                        // Keep uranium cells until the wave reaches its final
+                        // stage, so the event radius remains stable while expanding.
+                        val affectedId = s.materialIds[at]
+                        if (at != i && affectedId != 0 && affectedId != 121 && affectedId != 179) {
                             clear(s, at)
                         }
                     }
@@ -221,7 +222,21 @@ class ReactionEngine(
 
         // Retire the event source after its final ring has propagated.
         val finalRingTick = 1 + (maxRadius - 1) * 4
-        if (elapsed > finalRingTick + 3) clear(s, i)
+        if (elapsed > finalRingTick + 3) {
+            val centerX = i % s.width
+            val centerY = i / s.width
+            val radiusSquared = maxRadius * maxRadius
+            for (y in max(0, centerY - maxRadius)..minOf(s.height - 1, centerY + maxRadius)) {
+                for (x in max(0, centerX - maxRadius)..minOf(s.width - 1, centerX + maxRadius)) {
+                    val dx = x - centerX
+                    val dy = y - centerY
+                    if (dx * dx + dy * dy <= radiusSquared) {
+                        val at = y * s.width + x
+                        if (s.materialIds[at] == 121 || s.materialIds[at] == 179) clear(s, at)
+                    }
+                }
+            }
+        }
     }
 
     private fun hasAdjacentWater(s: MaterialState, i: Int): Boolean =
