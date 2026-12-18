@@ -62,6 +62,7 @@ class CoreSimulationTest {
         s.set(2, 1, 3)
         s.set(3, 1, 183)
         s.set(4, 1, 184)
+        s.set(3, 0, 185)
         val power = PowerPlantEngine()
         val reactions = ReactionEngine(MaterialRegistry.DEFAULT)
 
