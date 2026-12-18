@@ -294,7 +294,7 @@ class CoreSimulationTest {
             s.set(5, y, 1)
         }
         // Left reservoir and the connecting bottom channel.
-        for (y in 3..6) {
+        for (y in 1..6) {
             s.set(1, y, 3)
             s.set(2, y, 3)
         }
