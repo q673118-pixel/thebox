@@ -72,6 +72,7 @@ class CoreSimulationTest {
         }
 
         assertTrue(s.ages[s.index(4, 1)] > 0)
+        assertEquals(3, s.materialAt(2, 1)) // condenser returns game water to the loop
         assertEquals(121, s.materialAt(0, 1))
     }
 
