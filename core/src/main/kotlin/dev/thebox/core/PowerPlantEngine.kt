@@ -34,8 +34,8 @@ class PowerPlantEngine(
     }
 
     private fun processSteamGenerator(s: MaterialState, i: Int) {
-        val hotSource = adjacentIndex(s, i) { id -> id == uraniumId || id == moltenUraniumId }
-        val water = adjacentIndex(s, i) { it == waterId }
+        val hotSource = adjacentIndex(s, i) { n -> s.materialIds[n] == uraniumId || s.materialIds[n] == moltenUraniumId }
+        val water = adjacentIndex(s, i) { n -> s.materialIds[n] == waterId }
         if (hotSource < 0 || water < 0) {
             if (s.ages[i] != 0) { s.ages[i] = 0; s.markDirty() }
             return
@@ -53,7 +53,7 @@ class PowerPlantEngine(
     }
 
     private fun processTurbine(s: MaterialState, i: Int) {
-        val steam = adjacentIndex(s, i) { it == steamId }
+        val steam = adjacentIndex(s, i) { n -> s.materialIds[n] == steamId }
         if (steam < 0) return
         s.materialIds[steam] = 0
         s.temperatures[steam] = 20f
@@ -65,7 +65,7 @@ class PowerPlantEngine(
 
     private fun processGenerator(s: MaterialState, i: Int) {
         if (s.ages[i] >= 1_000_000) return
-        val turbine = adjacentIndex(s, i) { it == turbineId && s.ages[neighborIndex] > 0 }
+        val turbine = adjacentIndex(s, i) { n -> s.materialIds[n] == turbineId && s.ages[n] > 0 }
         if (turbine < 0) return
         s.ages[turbine]--
         s.ages[i]++
@@ -90,10 +90,10 @@ class PowerPlantEngine(
     ): Int {
         val x = index % s.width
         val y = index / s.width
-        if (x > 0 && predicate(s.materialIds[index - 1])) return index - 1
-        if (x + 1 < s.width && predicate(s.materialIds[index + 1])) return index + 1
-        if (y > 0 && predicate(s.materialIds[index - s.width])) return index - s.width
-        if (y + 1 < s.height && predicate(s.materialIds[index + s.width])) return index + s.width
+        if (x > 0 && predicate(index - 1)) return index - 1
+        if (x + 1 < s.width && predicate(index + 1)) return index + 1
+        if (y > 0 && predicate(index - s.width)) return index - s.width
+        if (y + 1 < s.height && predicate(index + s.width)) return index + s.width
         return -1
     }
 }
