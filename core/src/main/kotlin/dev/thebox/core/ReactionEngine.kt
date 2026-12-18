@@ -182,24 +182,46 @@ class ReactionEngine(
             s.temperatures[i] = 45f
             return
         }
+
         s.ages[i]++
         s.markDirty()
-        if (s.ages[i] >= 100) {
-            // Abstract, bounded gameplay collapse. Radius scales with the
-            // connected amount, not with any real-world energy calculation.
-            val amount = countUraniumCluster(s, i)
-            val radius = (2 + kotlin.math.sqrt(amount.toFloat()).toInt()).coerceIn(2, 12)
-            for (y in max(0, i / s.width - radius)..minOf(s.height - 1, i / s.width + radius)) {
-                for (x in max(0, i % s.width - radius)..minOf(s.width - 1, i % s.width + radius)) {
-                    val dx = x - i % s.width
-                    val dy = y - i / s.width
-                    if (dx * dx + dy * dy <= radius * radius) {
+        if (s.ages[i] < 100) return
+
+        // A bounded, stylized expanding-ring event. These are game ticks and
+        // cell radii, not real-world blast parameters or energy calculations.
+        val amount = countUraniumCluster(s, i)
+        val maxRadius = (2 + kotlin.math.sqrt(amount.toFloat()).toInt()).coerceIn(2, 12)
+        val elapsed = s.ages[i] - 100
+
+        // The first ring appears after the trigger tick; each later ring follows
+        // four ticks later, so the affected area grows visibly instead of vanishing.
+        if (elapsed >= 1 && (elapsed - 1) % 4 == 0) {
+            val radius = ((elapsed - 1) / 4 + 1).coerceAtMost(maxRadius)
+            val previousRadiusSquared = (radius - 1) * (radius - 1)
+            val radiusSquared = radius * radius
+            val centerX = i % s.width
+            val centerY = i / s.width
+
+            for (y in max(0, centerY - radius)..minOf(s.height - 1, centerY + radius)) {
+                for (x in max(0, centerX - radius)..minOf(s.width - 1, centerX + radius)) {
+                    val dx = x - centerX
+                    val dy = y - centerY
+                    val distanceSquared = dx * dx + dy * dy
+                    if (distanceSquared > previousRadiusSquared && distanceSquared <= radiusSquared) {
                         val at = y * s.width + x
-                        if (s.materialIds[at] != 0) clear(s, at)
+                        // Keep other molten cells alive so their own event state
+                        // is not accidentally reset while the wave is advancing.
+                        if (at != i && s.materialIds[at] != 0 && s.materialIds[at] != 179) {
+                            clear(s, at)
+                        }
                     }
                 }
             }
         }
+
+        // Retire the event source after its final ring has propagated.
+        val finalRingTick = 1 + (maxRadius - 1) * 4
+        if (elapsed > finalRingTick + 3) clear(s, i)
     }
 
     private fun hasAdjacentWater(s: MaterialState, i: Int): Boolean =
