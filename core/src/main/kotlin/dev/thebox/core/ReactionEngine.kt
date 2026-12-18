@@ -97,6 +97,7 @@ class ReactionEngine(
                 when (id) {
                     121 -> heatUranium(state, i)
                     179 -> processMoltenUranium(state, i)
+                    186 -> processUraniumParticle(state, i)
                     180 -> if (hasAdjacentWater(state, i)) { /* remains solid */ }
                     waterId -> processWater(state, i)
                     10, 11, 14 -> reactAt(state, i)
@@ -187,56 +188,66 @@ class ReactionEngine(
         s.markDirty()
         if (s.ages[i] < 100) return
 
-        // A bounded, stylized expanding-ring event. These are game ticks and
-        // cell radii, not real-world blast parameters or energy calculations.
-        val amount = countUraniumCluster(s, i)
-        val maxRadius = (2 + kotlin.math.sqrt(amount.toFloat()).toInt()).coerceIn(2, 12)
+        // A stylized game-only particle event: emit a growing stream of
+        // independent pixels, then retire the source. No real-world blast
+        // physics or energy calculations are represented here.
         val elapsed = s.ages[i] - 100
-
-        // The first ring appears after the trigger tick; each later ring follows
-        // four ticks later, so the affected area grows visibly instead of vanishing.
-        if (elapsed >= 1 && (elapsed - 1) % 4 == 0) {
-            val radius = ((elapsed - 1) / 4 + 1).coerceAtMost(maxRadius)
-            val previousRadiusSquared = (radius - 1) * (radius - 1)
-            val radiusSquared = radius * radius
-            val centerX = i % s.width
-            val centerY = i / s.width
-
-            for (y in max(0, centerY - radius)..minOf(s.height - 1, centerY + radius)) {
-                for (x in max(0, centerX - radius)..minOf(s.width - 1, centerX + radius)) {
-                    val dx = x - centerX
-                    val dy = y - centerY
-                    val distanceSquared = dx * dx + dy * dy
-                    if (distanceSquared > previousRadiusSquared && distanceSquared <= radiusSquared) {
-                        val at = y * s.width + x
-                        // Keep uranium cells until the wave reaches its final
-                        // stage, so the event radius remains stable while expanding.
-                        val affectedId = s.materialIds[at]
-                        if (at != i && affectedId != 0 && affectedId != 121 && affectedId != 179) {
-                            clear(s, at)
-                        }
-                    }
+        if (elapsed <= 36 && elapsed % 2 == 0) {
+            repeat(8) {
+                val direction = random.nextInt(8)
+                val x = i % s.width + URANIUM_DX[direction]
+                val y = i / s.width + URANIUM_DY[direction]
+                if (x in 0 until s.width && y in 0 until s.height) {
+                    val at = y * s.width + x
+                    s.materialIds[at] = 186
+                    s.temperatures[at] = 900f
+                    s.ages[at] = direction // age 0, direction packed in low 3 bits
+                    s.markActive(at)
+                    s.markDirty()
                 }
             }
         }
 
-        // Retire the event source after its final ring has propagated.
-        val finalRingTick = 1 + (maxRadius - 1) * 4
-        if (elapsed > finalRingTick + 3) {
-            val centerX = i % s.width
-            val centerY = i / s.width
-            val radiusSquared = maxRadius * maxRadius
-            for (y in max(0, centerY - maxRadius)..minOf(s.height - 1, centerY + maxRadius)) {
-                for (x in max(0, centerX - maxRadius)..minOf(s.width - 1, centerX + maxRadius)) {
-                    val dx = x - centerX
-                    val dy = y - centerY
-                    if (dx * dx + dy * dy <= radiusSquared) {
-                        val at = y * s.width + x
-                        if (s.materialIds[at] == 121 || s.materialIds[at] == 179) clear(s, at)
-                    }
-                }
-            }
+        if (elapsed > 48) clear(s, i)
+    }
+
+    /**
+     * Each glowing pixel travels one grid cell per tick along its own direction.
+     * Every occupied cell it reaches is consumed; its brightness fades with age.
+     * ages packs (lifetime << 3) | direction, keeping the state serializable.
+     */
+    private fun processUraniumParticle(s: MaterialState, i: Int) {
+        val packed = s.ages[i]
+        val direction = packed and 7
+        val lifetime = packed ushr 3
+        if (lifetime >= 28) {
+            clear(s, i)
+            return
         }
+
+        val x = i % s.width + URANIUM_DX[direction]
+        val y = i / s.width + URANIUM_DY[direction]
+        if (x !in 0 until s.width || y !in 0 until s.height) {
+            clear(s, i)
+            return
+        }
+
+        val target = y * s.width + x
+        // A particle can replace any cell on its path, including another
+        // particle; this prevents trails from being blocked by their own pixels.
+        s.materialIds[target] = 186
+        s.temperatures[target] = (900f - lifetime * 27f).coerceAtLeast(120f)
+        s.ages[target] = ((lifetime + 1) shl 3) or direction
+        s.materialIds[i] = 0
+        s.temperatures[i] = 20f
+        s.ages[i] = 0
+        s.markActive(target)
+        s.markDirty()
+    }
+
+    private companion object {
+        val URANIUM_DX = intArrayOf(1, 1, 0, -1, -1, -1, 0, 1)
+        val URANIUM_DY = intArrayOf(0, 1, 1, 1, 0, -1, -1, -1)
     }
 
     private fun hasAdjacentWater(s: MaterialState, i: Int): Boolean =
