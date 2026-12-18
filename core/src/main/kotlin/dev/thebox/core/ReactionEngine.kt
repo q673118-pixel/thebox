@@ -96,6 +96,8 @@ class ReactionEngine(
                     val id = state.materialIds[i]
                 when (id) {
                     121 -> heatUranium(state, i)
+                    179 -> processMoltenUranium(state, i)
+                    180 -> if (hasAdjacentWater(state, i)) { /* remains solid */ }
                     waterId -> processWater(state, i)
                     10, 11, 14 -> reactAt(state, i)
                     steamId -> processSteam(state, i)
@@ -154,12 +156,67 @@ class ReactionEngine(
      * bounded and only drives the sandbox heat-transfer loop.
      */
     private fun heatUranium(s: MaterialState, i: Int) {
-        val next = (s.temperatures[i] + 0.35f).coerceAtMost(220f)
-        if (next != s.temperatures[i]) {
-            s.temperatures[i] = next
+        if (hasAdjacentWater(s, i)) {
+            if (s.ages[i] != 0) { s.ages[i] = 0; s.markDirty() }
+            s.temperatures[i] = (s.temperatures[i] - 1.2f).coerceAtLeast(20f)
             s.markDirty()
+            return
         }
+        s.ages[i] = (s.ages[i] + 1).coerceAtMost(300)
+        val progress = s.ages[i]
+        val next = (s.temperatures[i] + 0.35f).coerceAtMost(220f)
+        if (next != s.temperatures[i]) s.temperatures[i] = next
+        s.markDirty()
         heatNeighbours(s, i)
+        // The simulation runs at 20 ticks per second: 300 ticks = 15 seconds.
+        if (progress >= 300) {
+            change(s, i, 179) // molten uranium (game material)
+            s.ages[i] = 0
+            s.temperatures[i] = 220f
+        }
+    }
+
+    private fun processMoltenUranium(s: MaterialState, i: Int) {
+        if (hasAdjacentWater(s, i)) {
+            change(s, i, 180) // cooled, solidified uranium
+            s.temperatures[i] = 45f
+            return
+        }
+        s.ages[i]++
+        s.markDirty()
+        if (s.ages[i] >= 100) {
+            // Abstract, bounded gameplay collapse. Radius scales with the
+            // connected amount, not with any real-world energy calculation.
+            val amount = countUraniumCluster(s, i)
+            val radius = (2 + kotlin.math.sqrt(amount.toFloat()).toInt()).coerceIn(2, 12)
+            for (y in max(0, i / s.width - radius)..minOf(s.height - 1, i / s.width + radius)) {
+                for (x in max(0, i % s.width - radius)..minOf(s.width - 1, i % s.width + radius)) {
+                    val dx = x - i % s.width
+                    val dy = y - i / s.width
+                    if (dx * dx + dy * dy <= radius * radius) {
+                        val at = y * s.width + x
+                        if (s.materialIds[at] != 0) clear(s, at)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun hasAdjacentWater(s: MaterialState, i: Int): Boolean =
+        adjacentIndex(s, i, waterId) >= 0
+
+    private fun countUraniumCluster(s: MaterialState, origin: Int): Int {
+        // Count nearby uranium cells in a bounded 25×25 gameplay neighborhood.
+        val ox = origin % s.width
+        val oy = origin / s.width
+        var count = 0
+        for (y in max(0, oy - 12)..minOf(s.height - 1, oy + 12)) {
+            for (x in max(0, ox - 12)..minOf(s.width - 1, ox + 12)) {
+                val id = s.materialIds[y * s.width + x]
+                if (id == 121 || id == 179) count++
+            }
+        }
+        return count.coerceAtLeast(1)
     }
 
     /**
