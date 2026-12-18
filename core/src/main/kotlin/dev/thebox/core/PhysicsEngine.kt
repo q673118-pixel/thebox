@@ -153,7 +153,6 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
         val from = y * s.width + x
         moveFalling(s, x, y, id)
         if (s.materialIds[from] != id) return
-        if (random.nextFloat() < viscosity[id] * 0.8f) return
 
         val direction = if (random.nextBoolean()) -1 else 1
         // Low-viscosity liquids spread more readily across flat surfaces.
