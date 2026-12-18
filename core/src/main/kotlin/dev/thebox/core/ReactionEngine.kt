@@ -101,7 +101,11 @@ class ReactionEngine(
                     iceId -> if (state.temperatures[i] > 0f) change(state, i, waterId)
                     fireId -> processFire(state, i)
                     32 -> {
-                        state.temperatures[i] = max(state.temperatures[i], 1100f)
+                        val lavaTemperature = max(state.temperatures[i], 1100f)
+                        if (lavaTemperature != state.temperatures[i]) {
+                            state.temperatures[i] = lavaTemperature
+                            state.markDirty()
+                        }
                         heatFuelAroundLava(state, i)
                         reactAt(state, i)
                     }
@@ -363,7 +367,11 @@ class ReactionEngine(
         forEachNeighbor(s, lavaIndex) { n ->
             val id = s.materialIds[n]
             if (id in flammable.indices && flammable[id]) {
-                s.temperatures[n] = max(s.temperatures[n], ignition[id] + 12f)
+                val nextTemperature = max(s.temperatures[n], ignition[id] + 12f)
+                if (nextTemperature != s.temperatures[n]) {
+                    s.temperatures[n] = nextTemperature
+                    s.markDirty()
+                }
             }
         }
     }
