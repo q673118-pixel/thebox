@@ -134,6 +134,22 @@ class SandboxSurfaceView(
                 val fine = ((x * 3 + y * 5 + id) and 7)
                 val temp = snapshotTemperatures[i]
                 val textured = when {
+                    id == 121 -> when {
+                        snapshotAges[i] >= 270 -> 0xFFFFF8DF.toInt()
+                        snapshotAges[i] >= 220 -> 0xFFFFE9A3.toInt()
+                        snapshotAges[i] >= 150 -> 0xFFFFD35B.toInt()
+                        else -> shade(base, 0.92f + fine * 0.012f)
+                    }
+                    id == 179 -> {
+                        val glow = (snapshotAges[i] / 12 + grain) and 7
+                        when {
+                            snapshotAges[i] >= 70 -> 0xFFFFF2D0.toInt()
+                            glow < 2 -> 0xFFFFF0A0.toInt()
+                            glow < 5 -> 0xFFFFC84A.toInt()
+                            else -> 0xFFE98927.toInt()
+                        }
+                    }
+                    id == 180 -> shade(base, 0.9f + fine * 0.01f)
                     id == 6 -> {
                         val flicker = (grain * 3 + snapshotAges[i] * 5 + x * 11) and 31
                         when {
