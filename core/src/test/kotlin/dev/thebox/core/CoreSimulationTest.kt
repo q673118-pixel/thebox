@@ -12,9 +12,9 @@ class CoreSimulationTest {
         assertFailsWith<IllegalArgumentException> { MaterialRegistry(listOf(m, m)) }
     }
 
-    @Test fun defaultCatalogContains120UniqueMaterials() {
+    @Test fun defaultCatalogContains177UniqueMaterials() {
         val all = MaterialRegistry.DEFAULT.all()
-        assertEquals(170, all.size)
+        assertEquals(177, all.size)
         assertEquals(170, all.map { it.id }.toSet().size)
         assertTrue(all.any { it.phase == MaterialPhase.POWDER })
         assertTrue(all.any { it.phase == MaterialPhase.LIQUID })
@@ -245,6 +245,59 @@ class CoreSimulationTest {
         s.set(1, 1, 135)
         PhysicsEngine(MaterialRegistry.DEFAULT, Random(3)).step(s)
         assertTrue((0 until 3).any { x -> s.materialAt(x, 2) == 135 })
+    }
+
+
+    @Test fun placementOnlyReplacesSolidWithSolid() {
+        val registry = MaterialRegistry.DEFAULT
+        assertTrue(PlacementRules.canPlace(1, 5, registry))
+        assertTrue(PlacementRules.canPlace(3, 0, registry))
+        assertTrue(PlacementRules.canPlace(0, 1, registry))
+        assertTrue(!PlacementRules.canPlace(3, 1, registry))
+        assertTrue(!PlacementRules.canPlace(1, 3, registry))
+        assertTrue(!PlacementRules.canPlace(2, 3, registry))
+    }
+
+    @Test fun waterDisplacesSmokeInsteadOfBeingBlocked() {
+        val s = MaterialState(1, 2)
+        s.set(0, 0, 3)
+        s.set(0, 1, 88)
+        PhysicsEngine(MaterialRegistry.DEFAULT, Random(2)).step(s)
+        assertEquals(88, s.materialAt(0, 0))
+        assertEquals(3, s.materialAt(0, 1))
+    }
+
+    @Test fun powderCanFallThroughGas() {
+        val s = MaterialState(1, 2)
+        s.set(0, 0, 2)
+        s.set(0, 1, 88)
+        PhysicsEngine(MaterialRegistry.DEFAULT, Random(2)).step(s)
+        assertEquals(88, s.materialAt(0, 0))
+        assertEquals(2, s.materialAt(0, 1))
+    }
+
+    @Test fun lightGasCanRiseThroughLiquid() {
+        val water = MaterialDefinition(
+            id = 3, name = "Water", phase = MaterialPhase.LIQUID,
+            density = 1f, movementSpeed = 0f
+        )
+        val steam = MaterialDefinition(
+            id = 4, name = "Steam", phase = MaterialPhase.GAS,
+            density = 0.001f, movementSpeed = 1f
+        )
+        val registry = MaterialRegistry(listOf(water, steam))
+        val s = MaterialState(1, 3)
+        s.set(0, 1, 3)
+        s.set(0, 2, 4)
+        PhysicsEngine(registry, Random(1)).step(s)
+        assertEquals(4, s.materialAt(0, 1))
+        assertEquals(3, s.materialAt(0, 2))
+    }
+
+    @Test fun industrialConstructionMaterialsAreRegistered() {
+        val registry = MaterialRegistry.DEFAULT
+        assertEquals(7, IndustrialMaterialCatalog.definitions.size)
+        assertTrue((171..177).all { registry[it]?.phase == MaterialPhase.SOLID })
     }
 
     @Test fun clearResetsCellsAndTemperature() {
