@@ -300,6 +300,44 @@ class CoreSimulationTest {
         assertTrue((171..177).all { registry[it]?.phase == MaterialPhase.SOLID })
     }
 
+
+    @Test fun activeChunksTrackPaintedCellsAndPruneEmptyRegions() {
+        val s = MaterialState(40, 40)
+        assertEquals(0, s.activeChunkCount)
+        s.set(1, 1, 2)
+        s.set(20, 20, 3)
+        assertEquals(2, s.activeChunkCount)
+        s.set(1, 1, 0)
+        assertEquals(2, s.activeChunkCount) // stale chunks are pruned periodically
+        s.rebuildActiveChunks()
+        assertEquals(1, s.activeChunkCount)
+    }
+
+    @Test fun fallingParticleActivatesChunkAcrossBoundary() {
+        val s = MaterialState(32, 32)
+        s.set(15, 15, 2)
+        PhysicsEngine(MaterialRegistry.DEFAULT, Random(1)).step(s)
+        assertEquals(2, s.materialAt(15, 16))
+        assertEquals(2, s.activeChunkCount)
+    }
+
+    @Test fun decodedSceneRebuildsItsActiveChunkIndex() {
+        val source = MaterialState(40, 40)
+        source.set(20, 20, 2)
+        val decoded = FsboxCodec.decode(FsboxCodec.encode(source), 2_000)
+        assertEquals(1, decoded.activeChunkCount)
+        assertTrue(decoded.isChunkActive(1, 1))
+    }
+
+    @Test fun heatTransfersAcrossActiveChunkBoundary() {
+        val s = MaterialState(17, 1)
+        s.set(15, 0, 1, 100f)
+        s.set(16, 0, 1, 20f)
+        ThermalEngine(MaterialRegistry.DEFAULT).step(s)
+        assertTrue(s.temperatures[15] < 100f)
+        assertTrue(s.temperatures[16] > 20f)
+    }
+
     @Test fun clearResetsCellsAndTemperature() {
         val s = MaterialState(2, 2); s.set(1, 1, 2, 80f); s.clear()
         assertEquals(0, s.materialAt(1, 1))
