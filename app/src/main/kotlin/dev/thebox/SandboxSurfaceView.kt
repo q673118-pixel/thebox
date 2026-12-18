@@ -174,6 +174,13 @@ class SandboxSurfaceView(
                     }
                     id == 185 -> shade(blend(base, 0xFF72CBEF.toInt(), 0.38f),
                         if (((x + y) and 3) == 0) 1.12f else 0.96f)
+                    id == 186 -> {
+                        val particleAge = (snapshotAges[i] ushr 3).coerceIn(0, 28)
+                        val fade = 1f - particleAge / 28f
+                        val hot = if (particleAge < 5) 0xFFFFF4C2.toInt()
+                            else 0xFFFF9A32.toInt()
+                        blend(base, hot, (0.28f + fade * 0.72f).coerceIn(0f, 1f))
+                    }
                     id == 6 -> {
                         val flicker = (grain * 3 + snapshotAges[i] * 5 + x * 11) and 31
                         when {
