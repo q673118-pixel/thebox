@@ -24,6 +24,14 @@ object IndustrialMaterialCatalog {
         MaterialDefinition(178, "Труба", MaterialPhase.SOLID, 7.80f,
             color = 0xFF788A9A.toInt(), heatCapacity = 0.50f, conductivity = 0.44f),
         MaterialDefinition(181, "Насос охлаждения", MaterialPhase.SOLID, 7.20f,
-            color = 0xFF3C86A8.toInt(), heatCapacity = 0.62f, conductivity = 0.38f)
+            color = 0xFF3C86A8.toInt(), heatCapacity = 0.62f, conductivity = 0.38f),
+        MaterialDefinition(182, "Парогенератор", MaterialPhase.SOLID, 7.60f,
+            color = 0xFFB8794C.toInt(), heatCapacity = 0.72f, conductivity = 0.42f),
+        MaterialDefinition(183, "Турбина", MaterialPhase.SOLID, 6.90f,
+            color = 0xFF8998A8.toInt(), heatCapacity = 0.58f, conductivity = 0.36f),
+        MaterialDefinition(184, "Генератор", MaterialPhase.SOLID, 7.10f,
+            color = 0xFF4D9E85.toInt(), heatCapacity = 0.64f, conductivity = 0.40f),
+        MaterialDefinition(185, "Конденсатор", MaterialPhase.SOLID, 7.30f,
+            color = 0xFF5B9CB8.toInt(), heatCapacity = 0.76f, conductivity = 0.44f)
     )
 }
