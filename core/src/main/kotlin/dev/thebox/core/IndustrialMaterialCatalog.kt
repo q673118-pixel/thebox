@@ -32,6 +32,8 @@ object IndustrialMaterialCatalog {
         MaterialDefinition(184, "Генератор", MaterialPhase.SOLID, 7.10f,
             color = 0xFF4D9E85.toInt(), heatCapacity = 0.64f, conductivity = 0.40f),
         MaterialDefinition(185, "Конденсатор", MaterialPhase.SOLID, 7.30f,
-            color = 0xFF5B9CB8.toInt(), heatCapacity = 0.76f, conductivity = 0.44f)
+            color = 0xFF5B9CB8.toInt(), heatCapacity = 0.76f, conductivity = 0.44f),
+        MaterialDefinition(186, "Энергетическая частица", MaterialPhase.ENERGY, 0.001f,
+            color = 0xFFFFC75A.toInt(), heatCapacity = 0.1f, conductivity = 0.01f)
     )
 }
