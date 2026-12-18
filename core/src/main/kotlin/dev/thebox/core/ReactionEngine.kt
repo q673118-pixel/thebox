@@ -199,11 +199,13 @@ class ReactionEngine(
                 val y = i / s.width + URANIUM_DY[direction]
                 if (x in 0 until s.width && y in 0 until s.height) {
                     val at = y * s.width + x
-                    s.materialIds[at] = 186
-                    s.temperatures[at] = 900f
-                    s.ages[at] = direction // age 0, direction packed in low 3 bits
-                    s.markActive(at)
-                    s.markDirty()
+                    if (s.materialIds[at] != 186) {
+                        s.materialIds[at] = 186
+                        s.temperatures[at] = 900f
+                        s.ages[at] = direction // age 0, direction packed in low 3 bits
+                        s.markActive(at)
+                        s.markDirty()
+                    }
                 }
             }
         }
@@ -233,8 +235,12 @@ class ReactionEngine(
         }
 
         val target = y * s.width + x
-        // A particle can replace any cell on its path, including another
-        // particle; this prevents trails from being blocked by their own pixels.
+        // Particle collisions retire the moving pixel, avoiding double updates
+        // when the destination is another particle visited later this tick.
+        if (s.materialIds[target] == 186) {
+            clear(s, i)
+            return
+        }
         s.materialIds[target] = 186
         s.temperatures[target] = (900f - lifetime * 27f).coerceAtLeast(120f)
         s.ages[target] = ((lifetime + 1) shl 3) or direction
