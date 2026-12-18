@@ -49,6 +49,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     val registry = remember { MaterialRegistry.DEFAULT }
     val physics = remember { PhysicsEngine(registry) }
     val thermal = remember { ThermalEngine(registry) }
+    val cooling = remember { CoolingCirculationEngine() }
     val reactions = remember { ReactionEngine(registry) }
     val mixing = remember { MaterialMixingEngine(registry) }
     var selected by remember { mutableIntStateOf(2) }
@@ -101,7 +102,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
             val specialMatch = when (specialFilter) {
                 "Химия" -> it.id in 125..140 || it.id == 151 || it.id == 155
                 "Радиоактивные" -> it.id in 121..124
-                "Промышленные" -> it.id in 171..178
+                "Промышленные" -> it.id in 171..178 || it.id == 181
                 else -> true
             }
             specialMatch && (phaseFilter == null || it.phase == phaseFilter) &&
@@ -152,6 +153,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
                             physics.step(state)
                             if (simulationStep % 3 == 0) mixing.step(state)
                             if (simulationStep % 4 == 0) thermal.step(state)
+                            cooling.step(state)
                             reactions.step(state)
                             simulationStep++
                         }
@@ -232,7 +234,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
             SandboxToolTile("Пуск", if (playing) "Ⅱ" else "▶", false, Modifier.weight(1f), tileTint = Color(0xFF858585)) { playing = !playing }
             SandboxToolTile("Шаг", "›", false, Modifier.weight(1f), tileTint = Color(0xFF858585)) {
                 playing = false
-                synchronized(lock) { physics.step(state); mixing.step(state); thermal.step(state); reactions.step(state) }
+                synchronized(lock) { physics.step(state); mixing.step(state); thermal.step(state); cooling.step(state); reactions.step(state) }
                 revision.incrementAndGet()
             }
             SandboxToolTile("Кисть", "✎", tool == PaintTool.BRUSH, Modifier.weight(1f), tileTint = Color(0xFFB9C7CD)) { tool = PaintTool.BRUSH }
@@ -249,7 +251,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
                     })
                     DropdownMenuItem(text = { Text("Один шаг") }, onClick = {
                         showMenu = false; playing = false
-                        synchronized(lock) { physics.step(state); mixing.step(state); thermal.step(state); reactions.step(state) }
+                        synchronized(lock) { physics.step(state); mixing.step(state); thermal.step(state); cooling.step(state); reactions.step(state) }
                         revision.incrementAndGet()
                     })
                     DropdownMenuItem(text = { Text("Все материалы и поиск") }, onClick = { showMenu = false; showMaterials = true })
