@@ -293,8 +293,14 @@ class CoreSimulationTest {
         s.set(4, 6, 3)
 
         val waterBefore = s.materialIds.count { it == 3 }
-        HydrostaticPressureEngine().step(s)
-        assertEquals(3, s.materialAt(4, 5))
+        val pressure = HydrostaticPressureEngine()
+        val fluidMotion = PhysicsEngine(MaterialRegistry.DEFAULT, Random(1))
+        repeat(12) {
+            fluidMotion.step(s)
+            pressure.step(s)
+        }
+        assertEquals(3, s.materialAt(4, 3))
+        assertEquals(3, s.materialAt(4, 4))
         assertEquals(waterBefore, s.materialIds.count { it == 3 })
     }
 
