@@ -38,6 +38,18 @@ class SandboxSurfaceView(
     private var fireSourceCount = 0
     private val paint = Paint().apply { isFilterBitmap = false; isDither = false }
     private val sparkPaint = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
+    private val sceneBorderPaint = Paint().apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * resources.displayMetrics.density
+        color = 0xFF11151B.toInt()
+        isAntiAlias = true
+    }
+    private val sceneBorderHighlightPaint = Paint().apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * resources.displayMetrics.density
+        color = 0xFF69727D.toInt()
+        isAntiAlias = true
+    }
     private val colorById = IntArray((registry.all().maxOfOrNull { it.id } ?: 0) + 1)
     private val phaseById = IntArray(colorById.size) { -1 }
     init {
@@ -90,7 +102,7 @@ class SandboxSurfaceView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        canvas.drawColor(0xFF897875.toInt())
+        canvas.drawColor(0xFF24282F.toInt())
         var revisionToRender = Long.MIN_VALUE
         synchronized(stateLock) {
             val currentRevision = stateRevision.get()
@@ -107,15 +119,19 @@ class SandboxSurfaceView(
                 val id = snapshotIds[i]
                 if (id == 6) fireSourceIndices[fireSourceCount++] = i
                 if (id == 0) {
-                    pixels[i] = 0xFF897875.toInt()
+                    pixels[i] = 0xFF24282F.toInt()
                     continue
                 }
                 val base = if (id in colorById.indices && colorById[id] != 0)
                     colorById[id] else 0xFFFFFFFF.toInt()
                 val x = i % state.width
                 val y = i / state.width
+                // Stable, low-contrast material texture. Avoid per-cell white noise:
+                // neighboring cells share broad bands and facets, so objects read as
+                // coherent surfaces instead of random colored pixels.
                 val grain = ((x * 17 + y * 31 + id * 13) xor ((x * y) shl 1)) and 31
-                val pattern = (x * 19 + y * 13 + id * 7 + grain * 3) and 63
+                val broad = ((x / 3 * 7 + y / 3 * 11 + id * 5) and 15)
+                val fine = ((x * 3 + y * 5 + id) and 7)
                 val temp = snapshotTemperatures[i]
                 val textured = when {
                     id == 6 -> {
@@ -128,49 +144,49 @@ class SandboxSurfaceView(
                             else -> 0xFFB92F1D.toInt()
                         }
                     }
-                    id == 3 -> {
-                        val wave = (x * 3 + (y and 3) * 2) and 15
-                        val factor = when {
-                            wave < 2 -> 1.34f
-                            wave < 5 -> 1.14f
-                            wave < 11 -> 0.98f
-                            else -> 0.82f
-                        }
-                        shade(base, factor)
+                    id == 3 || phaseById.getOrElse(id) { -1 } == MaterialPhase.LIQUID.ordinal -> {
+                        val ripple = (x / 4 + y / 2 + broad) and 7
+                        shade(base, when (ripple) {
+                            0 -> 1.13f
+                            1, 2 -> 1.04f
+                            3, 4, 5 -> 0.96f
+                            else -> 0.88f
+                        })
                     }
                     id == 4 || id == 88 || id == 170 || id == 168 -> {
-                        val cloud = 0.64f + ((grain * 5 + x * 3 + y * 7) and 15) * 0.036f
-                        shade(base, cloud.coerceIn(0.62f, 1.16f))
+                        val glint = (x * 5 + y * 3 + broad) and 15
+                        shade(base, if (glint < 2) 1.28f else if (glint < 6) 1.10f else 0.94f)
                     }
                     id == 5 || id == 83 || id == 161 -> {
-                        val fibre = ((x * 5 + y + (grain shr 1)) and 7)
-                        shade(base, if (fibre == 0 || fibre == 1) 0.72f else 0.88f + (pattern % 9) * 0.025f)
+                        val grainLine = (y + (x / 4) + id) and 7
+                        shade(base, if (grainLine == 0) 0.76f else 0.91f + fine * 0.012f)
                     }
                     id in 57..60 || id in 79..81 || id in 144..149 || id in 171..174 -> {
-                        val band = (y * 7 + x / 3 + grain) and 15
-                        val factor = if (band < 2) 1.28f else if (band < 5) 1.08f else 0.78f + (pattern % 7) * 0.025f
-                        shade(base, factor)
+                        val brushed = (y + broad / 3) and 7
+                        shade(base, if (brushed == 0) 1.12f else 0.91f + fine * 0.012f)
                     }
                     id == 1 || id in 61..70 || id in 86..87 || id == 176 -> {
-                        val seam = ((x + y * 2 + id) % 9 == 0)
-                        val factor = if (seam) 0.62f else 0.76f + (pattern % 13) * 0.025f
-                        shade(base, factor)
+                        val facet = (x / 2 * 3 + y / 2 * 5 + id) and 7
+                        shade(base, when (facet) {
+                            0 -> 1.12f
+                            1, 2 -> 1.02f
+                            3, 4, 5 -> 0.91f
+                            else -> 0.82f
+                        })
                     }
                     id == 55 || id == 56 || id == 177 -> {
-                        val highlight = ((x * 7 + y * 11) and 15) < 3
-                        shade(base, if (highlight) 1.32f else 0.86f + (pattern % 8) * 0.025f)
-                    }
-                    phaseById.getOrElse(id) { -1 } == MaterialPhase.LIQUID.ordinal -> {
-                        val wave = (x * 5 + y * 3 + grain) and 15
-                        shade(base, if (wave < 3) 1.16f else 0.84f + (wave % 6) * 0.035f)
+                        val highlight = ((x * 7 + y * 11 + broad) and 15) < 3
+                        shade(base, if (highlight) 1.22f else 0.92f + fine * 0.012f)
                     }
                     phaseById.getOrElse(id) { -1 } == MaterialPhase.POWDER.ordinal -> {
-                        val speckle = (x * 11 + y * 17 + grain * 5) and 31
-                        shade(base, 0.72f + speckle * 0.018f)
+                        shade(base, 0.91f + ((grain + broad) and 7) * 0.014f)
+                    }
+                    phaseById.getOrElse(id) { -1 } == MaterialPhase.GAS.ordinal -> {
+                        shade(base, 0.94f + ((broad + fine) and 7) * 0.012f)
                     }
                     else -> {
-                        val variation = 0.72f + (pattern % 20) * 0.018f
-                        shade(base, variation)
+                        val facet = (x / 3 * 5 + y / 3 * 7 + id) and 7
+                        shade(base, 0.88f + facet * 0.025f)
                     }
                 }
                 pixels[i] = when {
@@ -194,6 +210,11 @@ class SandboxSurfaceView(
         clampPan(drawW, drawH)
         destination.set(offsetX, offsetY, offsetX + drawW, offsetY + drawH)
         canvas.drawBitmap(bitmap, null, destination, paint)
+        // Explicit world bounds: everything outside the scene remains graphite.
+        canvas.drawRect(destination, sceneBorderPaint)
+        val inset = sceneBorderPaint.strokeWidth * 0.5f + sceneBorderHighlightPaint.strokeWidth * 0.5f
+        val innerBorder = RectF(destination).apply { inset(inset, inset) }
+        canvas.drawRect(innerBorder, sceneBorderHighlightPaint)
         if (animating) {
             drawFireParticles(canvas)
             postInvalidateDelayed(50)
