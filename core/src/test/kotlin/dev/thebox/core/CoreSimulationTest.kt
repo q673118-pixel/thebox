@@ -69,23 +69,42 @@ class CoreSimulationTest {
         assertTrue(s.temperatures[1] > 20f)
     }
 
-    @Test fun fireEventuallyLeavesAshAndSmoke() {
+    @Test fun fireDiesIntoSmokeButNeverCreatesAshByItself() {
         val s = MaterialState(3, 3)
         s.set(1, 1, 6)
         val engine = ReactionEngine(MaterialRegistry.DEFAULT)
         repeat(60) { engine.step(s) }
-        assertTrue(s.materialAt(1, 1) != 6)
         assertEquals(88, s.materialAt(1, 1))
         assertTrue((0 until s.size).any { s.materialIds[it] == 88 })
+        assertTrue((0 until s.size).none { s.materialIds[it] == 8 })
     }
 
-    @Test fun heatedFuelBurnsGraduallyAndLeavesAsh() {
+    @Test fun woodPassesThroughCharBeforeAsh() {
         val s = MaterialState(5, 5)
         s.set(2, 2, 5, 900f)
         val engine = ReactionEngine(MaterialRegistry.DEFAULT, random = Random(4))
-        repeat(55) { engine.step(s) }
-        assertEquals(8, s.materialAt(2, 2))
+        repeat(34) { engine.step(s) }
+        assertEquals(28, s.materialAt(2, 2)) // charcoal stage
+        repeat(100) { engine.step(s) }
+        assertEquals(8, s.materialAt(2, 2)) // final ash residue
         assertTrue(s.temperatures[s.index(2, 2)] > 20f)
+    }
+
+    @Test fun gaseousFuelBurnsAwayWithoutAsh() {
+        val s = MaterialState(3, 3)
+        s.set(1, 1, 136, 900f) // methane
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT, random = Random(9))
+        repeat(35) { engine.step(s) }
+        assertEquals(0, s.materialAt(1, 1))
+        assertTrue((0 until s.size).none { s.materialIds[it] == 8 })
+    }
+
+    @Test fun plasticDoesNotTurnIntoSmokeBeforeItsCombustionProfileRuns() {
+        val s = MaterialState(3, 3)
+        s.set(1, 1, 64, 900f)
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT, random = Random(2))
+        repeat(90) { engine.step(s) }
+        assertEquals(0, s.materialAt(1, 1))
     }
 
     @Test fun fireHeatsFuelBeforeItIsConsumed() {
