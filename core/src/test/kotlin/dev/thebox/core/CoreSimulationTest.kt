@@ -55,10 +55,41 @@ class CoreSimulationTest {
         assertEquals(0, state.materialAt(1, 1))
     }
 
-    @Test fun waterEvaporatesAboveThreshold() {
+    @Test fun boilingWaterTransitionsToSteamAfterAHeatHold() {
         val s = MaterialState(2, 2); s.set(0, 0, 3, 120f)
-        ReactionEngine(MaterialRegistry.DEFAULT).step(s)
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT)
+        repeat(4) { engine.step(s) }
+        assertEquals(3, s.materialAt(0, 0))
+        engine.step(s)
         assertEquals(4, s.materialAt(0, 0))
+        assertEquals(100f, s.temperatures[0])
+    }
+
+    @Test fun warmSurfaceWaterEvaporatesGradually() {
+        val s = MaterialState(3, 3)
+        s.set(1, 1, 3, 60f)
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT)
+        repeat(99) { engine.step(s) }
+        assertEquals(3, s.materialAt(1, 1))
+        engine.step(s)
+        assertEquals(4, s.materialAt(1, 1))
+    }
+
+    @Test fun enclosedWarmWaterDoesNotEvaporateAsIfItWereExposed() {
+        val s = MaterialState(3, 3)
+        for (y in 0 until 3) for (x in 0 until 3) s.set(x, y, 1, 20f)
+        s.set(1, 1, 3, 80f)
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT)
+        repeat(200) { engine.step(s) }
+        assertEquals(3, s.materialAt(1, 1))
+    }
+
+    @Test fun steamCondensesOnColdMaterialSurface() {
+        val s = MaterialState(3, 3)
+        s.set(1, 1, 4, 80f)
+        s.set(1, 0, 1, 5f)
+        ReactionEngine(MaterialRegistry.DEFAULT).step(s)
+        assertEquals(3, s.materialAt(1, 1))
     }
 
     @Test fun reactionPassProcessesMaterialInDistantActiveChunk() {
