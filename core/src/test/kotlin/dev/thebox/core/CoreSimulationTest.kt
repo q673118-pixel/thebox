@@ -64,6 +64,29 @@ class CoreSimulationTest {
         assertTrue(s.temperatures[1] > 20f || s.materialAt(1, 0) == 4)
     }
 
+    @Test fun uraniumMeltsAfterFifteenSecondsWithoutCooling() {
+        val s = MaterialState(3, 3); s.set(1, 1, 121)
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT)
+        repeat(299) { engine.step(s) }
+        assertEquals(121, s.materialAt(1, 1))
+        engine.step(s)
+        assertEquals(179, s.materialAt(1, 1))
+    }
+
+    @Test fun waterResetsUraniumOverheatCountdown() {
+        val s = MaterialState(2, 1); s.set(0, 0, 121); s.set(1, 0, 3)
+        val engine = ReactionEngine(MaterialRegistry.DEFAULT)
+        repeat(350) { engine.step(s) }
+        assertEquals(121, s.materialAt(0, 0))
+        assertEquals(0, s.ages[0])
+    }
+
+    @Test fun waterSolidifiesMoltenUranium() {
+        val s = MaterialState(2, 1); s.set(0, 0, 179); s.set(1, 0, 3)
+        ReactionEngine(MaterialRegistry.DEFAULT).step(s)
+        assertEquals(180, s.materialAt(0, 0))
+    }
+
     @Test fun boilingWaterTransitionsToSteamAfterAHeatHold() {
         val s = MaterialState(2, 2); s.set(0, 0, 3, 120f)
         val engine = ReactionEngine(MaterialRegistry.DEFAULT)
