@@ -229,5 +229,5 @@ object MaterialCatalog {
 
     }
 
-    init { check(definitions.size == 170) { "Expected 170 materials, got ${definitions.size}" } }
+    init { check(definitions.size == 172) { "Expected 172 materials, got ${definitions.size}" } }
 }
