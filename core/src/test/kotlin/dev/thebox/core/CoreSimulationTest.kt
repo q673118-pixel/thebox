@@ -137,7 +137,7 @@ class CoreSimulationTest {
             power.step(s)
             reactions.step(s)
             if (s.materialAt(9, 20) == 4) sawSteam = true
-            if (s.ages[s.index(10, 20)] > 0) sawTurbine = true
+            if (s.ages[s.index(10, 19)] > 0) sawTurbine = true
             if (s.materialAt(9, 20) == 3 && s.temperatures[s.index(9, 20)] <= 45f)
                 sawCondensate = true
         }
