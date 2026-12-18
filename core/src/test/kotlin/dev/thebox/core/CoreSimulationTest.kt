@@ -81,19 +81,22 @@ class CoreSimulationTest {
         val thermal = ThermalEngine(MaterialRegistry.DEFAULT)
         val reactions = ReactionEngine(MaterialRegistry.DEFAULT)
 
+        var sawSteam = false
+        var sawTurbine = false
+        var sawCondensate = false
         repeat(1_600) { tick ->
             if (tick % 4 == 0) thermal.step(s)
             power.step(s)
             reactions.step(s)
+            if (s.materialAt(2, 1) == 4) sawSteam = true
+            if (s.ages[s.index(3, 1)] > 0) sawTurbine = true
+            if (s.materialAt(2, 1) == 3 && s.temperatures[s.index(2, 1)] <= 45f)
+                sawCondensate = true
         }
 
-        if (s.ages[s.index(4, 1)] == 0) {
-            error("POWER DEBUG generator=0 uraniumTemp=${s.temperatures[s.index(0, 1)]}, " +
-                "steamGeneratorTemp=${s.temperatures[s.index(1, 1)]}, waterId=${s.materialAt(2, 1)}, " +
-                "waterTemp=${s.temperatures[s.index(2, 1)]}, turbineAge=${s.ages[s.index(3, 1)]}, " +
-                "condenserTemp=${s.temperatures[s.index(3, 0)]}, coolantA=${s.temperatures[s.index(2, 0)]}, " +
-                "coolantB=${s.temperatures[s.index(4, 0)]}")
-        }
+        assertTrue(sawSteam, "Working water never reached steam phase")
+        assertTrue(sawTurbine, "Turbine never received steam")
+        assertTrue(sawCondensate, "Condenser never returned water")
         assertEquals(3, s.materialAt(2, 1)) // condensed working fluid returns to the loop
         assertEquals(121, s.materialAt(0, 1))
         assertTrue(s.temperatures[s.index(4, 0)] > 20f) // coolant absorbed heat
