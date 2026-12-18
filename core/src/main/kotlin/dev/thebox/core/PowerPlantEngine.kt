@@ -40,16 +40,29 @@ class PowerPlantEngine(
             if (s.ages[i] != 0) { s.ages[i] = 0; s.markDirty() }
             return
         }
-        // The steam generator does not manufacture steam on a timer.
-        // ThermalEngine transfers heat through the generator body; ReactionEngine
-        // performs the water-to-steam phase change only after the water reaches
-        // its boiling threshold and remains hot for the required hold period.
-        if (s.temperatures[hotSource] > s.temperatures[water]) {
-            s.ages[i] = (s.ages[i] + 1).coerceAtMost(10_000)
-        } else {
-            s.ages[i] = 0
+        // Two capacity-weighted transfers: fuel -> generator body -> water.
+        // q is game energy per tick; temperatures change by q / heatCapacity.
+        // The phase transition itself remains in ReactionEngine at 100°C.
+        val sourceCapacity = 0.12f
+        val generatorCapacity = 0.72f
+        val waterCapacity = 4.18f
+        val sourceToBody = (((s.temperatures[hotSource] - s.temperatures[i]) /
+            (1f / sourceCapacity + 1f / generatorCapacity)) * 0.02f)
+            .coerceIn(0f, 0.30f)
+        if (sourceToBody > 0f) {
+            s.temperatures[hotSource] -= sourceToBody / sourceCapacity
+            s.temperatures[i] += sourceToBody / generatorCapacity
         }
-        s.markDirty()
+        val bodyToWater = (((s.temperatures[i] - s.temperatures[water]) /
+            (1f / generatorCapacity + 1f / waterCapacity)) * 0.05f)
+            .coerceIn(0f, 0.30f)
+        if (bodyToWater > 0f) {
+            s.temperatures[i] -= bodyToWater / generatorCapacity
+            s.temperatures[water] += bodyToWater / waterCapacity
+        }
+        s.ages[i] = if (sourceToBody > 0f && bodyToWater > 0f)
+            (s.ages[i] + 1).coerceAtMost(10_000) else 0
+        if (sourceToBody > 0f || bodyToWater > 0f) s.markDirty()
     }
 
     private fun processTurbine(s: MaterialState, i: Int) {
