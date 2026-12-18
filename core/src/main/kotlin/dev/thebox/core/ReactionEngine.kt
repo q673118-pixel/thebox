@@ -95,6 +95,7 @@ class ReactionEngine(
                     val i = row + x
                     val id = state.materialIds[i]
                 when (id) {
+                    121 -> heatUranium(state, i)
                     waterId -> processWater(state, i)
                     10, 11, 14 -> reactAt(state, i)
                     steamId -> processSteam(state, i)
@@ -147,6 +148,19 @@ class ReactionEngine(
         }
     }
 
+
+    /**
+     * Uranium is a stylized, self-heating game material. The value is deliberately
+     * bounded and only drives the sandbox heat-transfer loop.
+     */
+    private fun heatUranium(s: MaterialState, i: Int) {
+        val next = (s.temperatures[i] + 0.35f).coerceAtMost(220f)
+        if (next != s.temperatures[i]) {
+            s.temperatures[i] = next
+            s.markDirty()
+        }
+        heatNeighbours(s, i)
+    }
 
     /**
      * Water uses surface evaporation below its boiling point and a short
