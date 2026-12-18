@@ -26,21 +26,6 @@ class CoolingCirculationEngine(
 
         var changed = false
 
-        // Clear old flow markers before rebuilding the networks.
-        for (chunkPosition in 0 until state.activeChunkCount) {
-            val chunk = state.activeChunkIndexAt(chunkPosition)
-            for (y in state.chunkStartY(chunk) until state.chunkEndY(chunk)) {
-                val row = y * state.width
-                for (x in state.chunkStartX(chunk) until state.chunkEndX(chunk)) {
-                    val i = row + x
-                    if (state.materialIds[i] == pipeId && state.ages[i] != 0) {
-                        state.ages[i] = 0
-                        changed = true
-                    }
-                }
-            }
-        }
-
         var head = 0
         var tail = 0
         for (chunkPosition in 0 until state.activeChunkCount) {
@@ -64,14 +49,28 @@ class CoolingCirculationEngine(
         // Breadth-first traversal follows only connected pipe cells.
         while (head < tail) {
             val pipe = queue[head++]
-            if (state.ages[pipe] != 1) {
-                state.ages[pipe] = 1
-                changed = true
-            }
             forEachNeighbor(state, pipe) { neighbor ->
                 if (state.materialIds[neighbor] == pipeId && !visited[neighbor]) {
                     visited[neighbor] = true
                     queue[tail++] = neighbor
+                }
+            }
+        }
+
+        // Apply only actual changes. A stable running pump must not invalidate
+        // the full render bitmap on every simulation tick.
+        for (chunkPosition in 0 until state.activeChunkCount) {
+            val chunk = state.activeChunkIndexAt(chunkPosition)
+            for (y in state.chunkStartY(chunk) until state.chunkEndY(chunk)) {
+                val row = y * state.width
+                for (x in state.chunkStartX(chunk) until state.chunkEndX(chunk)) {
+                    val i = row + x
+                    if (state.materialIds[i] != pipeId) continue
+                    val nextFlow = if (visited[i]) 1 else 0
+                    if (state.ages[i] != nextFlow) {
+                        state.ages[i] = nextFlow
+                        changed = true
+                    }
                 }
             }
         }
