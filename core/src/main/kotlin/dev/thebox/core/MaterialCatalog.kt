@@ -126,6 +126,7 @@ object MaterialCatalog {
                 "Ткань", "Листья", "Мох" -> 250f
                 "Кора" -> 270f
                 "Резина", "Пластик" -> 320f
+                "Угольный блок" -> 340f
                 else -> Float.POSITIVE_INFINITY
             }
             add(m(55 + i, n, MaterialPhase.SOLID, solidDensity[i], solidColors[i],
