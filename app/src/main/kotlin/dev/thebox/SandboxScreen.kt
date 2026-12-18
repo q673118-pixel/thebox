@@ -54,6 +54,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     val physics = remember { PhysicsEngine(registry) }
     val thermal = remember { ThermalEngine(registry) }
     val cooling = remember { CoolingCirculationEngine() }
+    val powerPlant = remember { PowerPlantEngine() }
     val reactions = remember { ReactionEngine(registry) }
     val mixing = remember { MaterialMixingEngine(registry) }
     var selected by remember { mutableIntStateOf(2) }
@@ -169,6 +170,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
                             if (simulationStep % 3 == 0) mixing.step(state)
                             if (simulationStep % 4 == 0) thermal.step(state)
                             cooling.step(state)
+                            powerPlant.step(state)
                             reactions.step(state)
                             simulationStep++
                         }
