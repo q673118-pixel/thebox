@@ -211,12 +211,12 @@ class ReactionEngine(
 
         s.ages[i]++
         s.markDirty()
-        if (s.ages[i] < 100) return
+        if (s.ages[i] < 1) return
 
         // A stylized game-only particle event: emit a growing stream of
         // independent pixels, then retire the source. No real-world blast
         // physics or energy calculations are represented here.
-        val elapsed = s.ages[i] - 100
+        val elapsed = s.ages[i] - 1
         if (elapsed <= 24 && elapsed % 1 == 0) {
             repeat(8) { direction ->
                 // Emit one pixel along each octant so particles radiate away
