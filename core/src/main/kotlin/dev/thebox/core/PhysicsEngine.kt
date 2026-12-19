@@ -254,21 +254,29 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
         moveFalling(s, x, y, id)
         if (s.materialIds[from] != id) return
 
-        // One-cell lateral motion avoids teleporting across a basin. Viscosity
-        // controls how readily a liquid spreads when gravity cannot move it.
+        // Sequential lateral flow: low-viscosity liquids spread farther per
+        // tick, while viscous fluids advance fewer cells and resist spreading.
+        // Every intermediate cell is checked, so fluid cannot teleport through
+        // walls or occupied cells.
         val firstDirection = if (random.nextBoolean()) -1 else 1
-        val lateralChance = (0.82f - viscosity[id] * 0.58f).coerceIn(0.18f, 0.82f)
+        val maxSpread = (1 + ((1f - viscosity[id]) * 3.5f).toInt()).coerceIn(1, 4)
+        val lateralChance = (0.96f - viscosity[id] * 0.72f).coerceIn(0.16f, 0.96f)
         for (pass in 0..1) {
             val direction = if (pass == 0) firstDirection else -firstDirection
-            val targetX = x + direction
-            if (targetX !in 0 until s.width) continue
-            val target = from + direction
-            val targetId = s.materialIds[target]
-            if (canDisplace(targetId, id) &&
-                (targetId != 0 || random.nextFloat() < lateralChance)) {
-                s.swap(from, target)
-                return
+            var currentX = x
+            for (distance in 1..maxSpread) {
+                val targetX = currentX + direction
+                if (targetX !in 0 until s.width) break
+                val current = y * s.width + currentX
+                val target = y * s.width + targetX
+                val targetId = s.materialIds[target]
+                if (!canDisplace(targetId, id)) break
+                if (targetId == 0 && random.nextFloat() > lateralChance) break
+                s.swap(current, target)
+                currentX = targetX
+                if (targetId != 0) break
             }
+            if (currentX != x) return
         }
     }
 
