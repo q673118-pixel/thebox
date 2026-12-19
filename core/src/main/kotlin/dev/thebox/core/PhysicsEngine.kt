@@ -271,8 +271,8 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
         // Every intermediate cell is checked, so fluid cannot teleport through
         // walls or occupied cells.
         val firstDirection = if (random.nextBoolean()) -1 else 1
-        val maxSpread = (1 + ((1f - viscosity[id]) * 3.5f).toInt()).coerceIn(1, 4)
-        val lateralChance = (0.96f - viscosity[id] * 0.72f).coerceIn(0.16f, 0.96f)
+        val maxSpread = (1 + ((1f - viscosity[id]) * 5f).toInt()).coerceIn(1, 6)
+        val lateralChance = (0.98f - viscosity[id] * 0.70f).coerceIn(0.20f, 0.98f)
         for (pass in 0..1) {
             val direction = if (pass == 0) firstDirection else -firstDirection
             var currentX = x
