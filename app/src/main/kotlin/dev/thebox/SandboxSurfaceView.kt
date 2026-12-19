@@ -36,6 +36,9 @@ class SandboxSurfaceView(
     // Cached while the bitmap is rebuilt; particle rendering never rescans the grid.
     private val fireSourceIndices = IntArray(state.size)
     private var fireSourceCount = 0
+    private val uraniumParticleIndices = IntArray(state.size)
+    private var uraniumParticleCount = 0
+    private val uraniumGlowPaint = Paint().apply { isAntiAlias = true; style = Paint.Style.FILL }
     private val paint = Paint().apply { isFilterBitmap = false; isDither = false }
     private val sparkPaint = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
     private val sceneBorderPaint = Paint().apply {
@@ -115,9 +118,11 @@ class SandboxSurfaceView(
         }
         if (revisionToRender != Long.MIN_VALUE) {
             fireSourceCount = 0
+            uraniumParticleCount = 0
             for (i in snapshotIds.indices) {
                 val id = snapshotIds[i]
                 if (id == 6) fireSourceIndices[fireSourceCount++] = i
+                if (id == 186) uraniumParticleIndices[uraniumParticleCount++] = i
                 if (id == 0) {
                     pixels[i] = 0xFF24282F.toInt()
                     continue
@@ -175,8 +180,8 @@ class SandboxSurfaceView(
                     id == 185 -> shade(blend(base, 0xFF72CBEF.toInt(), 0.38f),
                         if (((x + y) and 3) == 0) 1.12f else 0.96f)
                     id == 186 -> {
-                        val particleAge = ((snapshotAges[i] and Int.MAX_VALUE) ushr 3).coerceIn(0, 360)
-                        val fade = 1f - particleAge / 360f
+                        val particleAge = ((snapshotAges[i] and Int.MAX_VALUE) ushr 3).coerceIn(0, 100)
+                        val fade = 1f - particleAge / 100f
                         val hot = if (particleAge < 5) 0xFFFFF4C2.toInt()
                             else 0xFFFF9A32.toInt()
                         blend(base, hot, (0.28f + fade * 0.72f).coerceIn(0f, 1f))
@@ -257,6 +262,24 @@ class SandboxSurfaceView(
         clampPan(drawW, drawH)
         destination.set(offsetX, offsetY, offsetX + drawW, offsetY + drawH)
         canvas.drawBitmap(bitmap, null, destination, paint)
+        // Oversized glow makes each energy pixel read as a bright moving spark,
+        // rather than a single ordinary grid cell.
+        if (uraniumParticleCount > 0) {
+            val cellW = destination.width() / state.width
+            val cellH = destination.height() / state.height
+            val radius = min(cellW, cellH) * 0.82f
+            for (p in 0 until uraniumParticleCount) {
+                val index = uraniumParticleIndices[p]
+                val age = ((snapshotAges[index] and Int.MAX_VALUE) ushr 3).coerceIn(0, 100)
+                val fade = 1f - age / 100f
+                uraniumGlowPaint.color = blend(0xFFFF9A32.toInt(), 0xFFFFF4C2.toInt(),
+                    (0.22f + fade * 0.58f).coerceIn(0f, 1f))
+                uraniumGlowPaint.alpha = (90 + fade * 165f).toInt().coerceIn(0, 255)
+                val cx = destination.left + (index % state.width + 0.5f) * cellW
+                val cy = destination.top + (index / state.width + 0.5f) * cellH
+                canvas.drawCircle(cx, cy, radius, uraniumGlowPaint)
+            }
+        }
         // Explicit world bounds: everything outside the scene remains graphite.
         canvas.drawRect(destination, sceneBorderPaint)
         val inset = sceneBorderPaint.strokeWidth * 0.5f + sceneBorderHighlightPaint.strokeWidth * 0.5f
