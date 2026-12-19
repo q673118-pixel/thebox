@@ -24,12 +24,23 @@ class MaterialMixingEngine(private val registry: MaterialRegistry) {
     )
 
     fun step(state: MaterialState) {
-        for (y in 0 until state.height) for (x in 0 until state.width) {
-            val i = y * state.width + x
-            val id = state.materialIds[i]
-            if (id !in liquid.indices || !liquid[id]) continue
-            if (x + 1 < state.width) mixPair(state, i, i + 1)
-            if (y + 1 < state.height) mixPair(state, i, i + state.width)
+        val activeCount = state.activeChunkCount
+        for (chunkPosition in 0 until activeCount) {
+            val chunk = state.activeChunkIndexAt(chunkPosition)
+            val startX = state.chunkStartX(chunk)
+            val endX = state.chunkEndX(chunk)
+            val startY = state.chunkStartY(chunk)
+            val endY = state.chunkEndY(chunk)
+            for (y in startY until endY) {
+                val row = y * state.width
+                for (x in startX until endX) {
+                    val i = row + x
+                    val id = state.materialIds[i]
+                    if (id !in liquid.indices || !liquid[id]) continue
+                    if (x + 1 < state.width) mixPair(state, i, i + 1)
+                    if (y + 1 < state.height) mixPair(state, i, i + state.width)
+                }
+            }
         }
     }
 
@@ -53,6 +64,7 @@ class MaterialMixingEngine(private val registry: MaterialRegistry) {
         s.temperatures[bIndex] = mixedTemperature
         s.ages[aIndex] = 0
         s.ages[bIndex] = 0
+        s.markDirty()
     }
 
     private fun pair(a: Int, b: Int): Long {

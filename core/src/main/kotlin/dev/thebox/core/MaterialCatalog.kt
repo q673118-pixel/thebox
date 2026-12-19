@@ -4,8 +4,17 @@ object MaterialCatalog {
     private fun m(
         id: Int, name: String, phase: MaterialPhase, density: Float, color: Long,
         heat: Float = 1f, conductivity: Float = 0.1f, viscosity: Float = 0.5f,
-        ignition: Float = Float.POSITIVE_INFINITY, flammable: Boolean = false
-    ) = MaterialDefinition(id, name, phase, density, heat, conductivity, ignition, flammable, color.toInt(), viscosity)
+        ignition: Float = Float.POSITIVE_INFINITY, flammable: Boolean = false,
+        movementSpeed: Float? = null
+    ) = MaterialDefinition(id, name, phase, density, heat, conductivity, ignition, flammable,
+        color.toInt(), viscosity, movementSpeed ?: when (phase) {
+            MaterialPhase.LIQUID -> (0.995f - viscosity * 0.24f).coerceIn(0.42f, 0.995f)
+            else -> when (phase) {
+                MaterialPhase.POWDER -> (0.96f - density * 0.055f).coerceIn(0.55f, 0.96f)
+                MaterialPhase.GAS -> (0.98f - density * 24f).coerceIn(0.35f, 0.99f)
+                else -> 0f
+            }
+        })
 
     val definitions: List<MaterialDefinition> = buildList {
         // 25 powders
@@ -47,7 +56,7 @@ object MaterialCatalog {
         }
 
         // 25 liquids
-        add(m(3, "Вода", MaterialPhase.LIQUID, 1f, 0xFF238DFF, heat = 4.18f, conductivity = 0.6f, viscosity = 0.18f))
+        add(m(3, "Вода", MaterialPhase.LIQUID, 1f, 0xFF238DFF, heat = 4.18f, conductivity = 0.6f, viscosity = 0.10f, movementSpeed = 1f))
         val liquids = listOf(
             "Масло", "Лава", "Светящийся гель", "Лунная роса", "Мёд", "Молоко", "Сок", "Чернила",
             "Рассол", "Жидкий кристалл", "Слизь", "Морозный эликсир", "Краска", "Сироп",
@@ -175,6 +184,8 @@ object MaterialCatalog {
 
         // 50 additional materials (IDs 121..170). Properties are game-simulation parameters.
         add(m(121, "Уран", MaterialPhase.SOLID, 19.1f, 0xFF8DAD45, heat = 0.12f, conductivity = 0.28f))
+        add(m(179, "Ядерный расплав", MaterialPhase.LIQUID, 8.5f, 0xFFFFC84A, heat = 0.18f, conductivity = 0.35f, viscosity = 0.72f))
+        add(m(180, "Застывший уран", MaterialPhase.SOLID, 18.0f, 0xFFB9A77A, heat = 0.16f, conductivity = 0.25f))
         add(m(122, "Плутоний", MaterialPhase.SOLID, 19.8f, 0xFF7C9B3D, heat = 0.13f, conductivity = 0.25f))
         add(m(123, "Радий", MaterialPhase.SOLID, 5.5f, 0xFFB8D66A, heat = 0.14f, conductivity = 0.18f))
         add(m(124, "Торий", MaterialPhase.SOLID, 11.7f, 0xFF9DAA55, heat = 0.13f, conductivity = 0.2f))
@@ -227,5 +238,5 @@ object MaterialCatalog {
 
     }
 
-    init { check(definitions.size == 170) { "Expected 170 materials, got ${definitions.size}" } }
+    init { check(definitions.size == 172) { "Expected 172 materials, got ${definitions.size}" } }
 }

@@ -30,7 +30,7 @@ object SceneProjectStore {
     }
 
     fun load(file: File): MaterialState =
-        FsboxCodec.decode(file.readBytes(), 50_000)
+        FsboxCodec.decode(file.readBytes(), 500_000)
 
     fun delete(file: File): Boolean = file.delete()
 }

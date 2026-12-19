@@ -1,10 +1,26 @@
 package dev.thebox.core
 
+import kotlin.math.min
+
 class MaterialState(val width: Int, val height: Int, maxCells: Int = 200_000) {
     val size: Int
     val materialIds: IntArray
     val temperatures: FloatArray
     val ages: IntArray
+
+    // Sparse-world acceleration: simulation engines visit only chunks that
+    // contain material. A periodic rebuild removes chunks that became empty.
+    val chunkSize: Int = 16
+    val chunkColumns: Int
+    val chunkRows: Int
+    private val activeChunkFlags: BooleanArray
+    private val activeChunkIndices: IntArray
+    private var activeCount = 0
+    private var ticksSinceChunkRebuild = 0
+    var mutationVersion: Long = 0L
+        private set
+
+    val activeChunkCount: Int get() = activeCount
 
     init {
         require(width > 0 && height > 0 && maxCells > 0)
@@ -14,6 +30,11 @@ class MaterialState(val width: Int, val height: Int, maxCells: Int = 200_000) {
         materialIds = IntArray(size)
         temperatures = FloatArray(size) { 20f }
         ages = IntArray(size)
+        chunkColumns = (width + chunkSize - 1) / chunkSize
+        chunkRows = (height + chunkSize - 1) / chunkSize
+        val chunkCount = chunkColumns * chunkRows
+        activeChunkFlags = BooleanArray(chunkCount)
+        activeChunkIndices = IntArray(chunkCount)
     }
 
     fun index(x: Int, y: Int): Int {
@@ -29,6 +50,8 @@ class MaterialState(val width: Int, val height: Int, maxCells: Int = 200_000) {
         materialIds[i] = materialId
         temperatures[i] = temperature
         ages[i] = 0
+        markActive(i)
+        markDirty()
     }
 
     fun copyFromCentered(source: MaterialState) {
@@ -47,12 +70,18 @@ class MaterialState(val width: Int, val height: Int, maxCells: Int = 200_000) {
                 ages[to] = source.ages[from]
             }
         }
+        rebuildActiveChunks()
+        markDirty()
     }
 
     fun clear() {
         materialIds.fill(0)
         temperatures.fill(20f)
         ages.fill(0)
+        activeChunkFlags.fill(false)
+        activeCount = 0
+        ticksSinceChunkRebuild = 0
+        markDirty()
     }
 
     fun swap(a: Int, b: Int) {
@@ -60,5 +89,55 @@ class MaterialState(val width: Int, val height: Int, maxCells: Int = 200_000) {
         val id = materialIds[a]; materialIds[a] = materialIds[b]; materialIds[b] = id
         val t = temperatures[a]; temperatures[a] = temperatures[b]; temperatures[b] = t
         val age = ages[a]; ages[a] = ages[b]; ages[b] = age
+        markActive(a)
+        markActive(b)
+        markDirty()
+    }
+
+    /** Call after direct temperature/age/material-array updates in simulation engines. */
+    fun markDirty() {
+        mutationVersion++
+    }
+
+    fun markActive(index: Int) {
+        if (index !in 0 until size) return
+        val x = index % width
+        val y = index / width
+        val chunk = (y / chunkSize) * chunkColumns + x / chunkSize
+        if (!activeChunkFlags[chunk]) {
+            activeChunkFlags[chunk] = true
+            activeChunkIndices[activeCount++] = chunk
+        }
+    }
+
+    fun isChunkActive(chunkX: Int, chunkY: Int): Boolean {
+        if (chunkX !in 0 until chunkColumns || chunkY !in 0 until chunkRows) return false
+        return activeChunkFlags[chunkY * chunkColumns + chunkX]
+    }
+
+    fun activeChunkIndexAt(position: Int): Int {
+        require(position in 0 until activeCount)
+        return activeChunkIndices[position]
+    }
+
+    fun chunkStartX(chunkIndex: Int): Int = (chunkIndex % chunkColumns) * chunkSize
+    fun chunkEndX(chunkIndex: Int): Int = min(width, chunkStartX(chunkIndex) + chunkSize)
+    fun chunkStartY(chunkIndex: Int): Int = (chunkIndex / chunkColumns) * chunkSize
+    fun chunkEndY(chunkIndex: Int): Int = min(height, chunkStartY(chunkIndex) + chunkSize)
+
+    /** Called once per simulation tick; stale empty chunks are pruned every 60 ticks. */
+    fun beginPhysicsTick() {
+        ticksSinceChunkRebuild++
+        if (ticksSinceChunkRebuild >= 60) rebuildActiveChunks()
+    }
+
+    /** Rebuild after bulk loads or when periodic pruning is due. */
+    fun rebuildActiveChunks() {
+        activeChunkFlags.fill(false)
+        activeCount = 0
+        for (i in materialIds.indices) {
+            if (materialIds[i] != 0) markActive(i)
+        }
+        ticksSinceChunkRebuild = 0
     }
 }
