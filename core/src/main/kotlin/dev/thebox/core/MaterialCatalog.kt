@@ -4,8 +4,17 @@ object MaterialCatalog {
     private fun m(
         id: Int, name: String, phase: MaterialPhase, density: Float, color: Long,
         heat: Float = 1f, conductivity: Float = 0.1f, viscosity: Float = 0.5f,
-        ignition: Float = Float.POSITIVE_INFINITY, flammable: Boolean = false
-    ) = MaterialDefinition(id, name, phase, density, heat, conductivity, ignition, flammable, color.toInt(), viscosity)
+        ignition: Float = Float.POSITIVE_INFINITY, flammable: Boolean = false,
+        movementSpeed: Float? = null
+    ) = MaterialDefinition(id, name, phase, density, heat, conductivity, ignition, flammable,
+        color.toInt(), viscosity, movementSpeed ?: when (phase) {
+            MaterialPhase.LIQUID -> (0.995f - viscosity * 0.24f).coerceIn(0.42f, 0.995f)
+            else -> when (phase) {
+                MaterialPhase.POWDER -> (0.96f - density * 0.055f).coerceIn(0.55f, 0.96f)
+                MaterialPhase.GAS -> (0.98f - density * 24f).coerceIn(0.35f, 0.99f)
+                else -> 0f
+            }
+        })
 
     val definitions: List<MaterialDefinition> = buildList {
         // 25 powders
@@ -47,7 +56,7 @@ object MaterialCatalog {
         }
 
         // 25 liquids
-        add(m(3, "Вода", MaterialPhase.LIQUID, 1f, 0xFF238DFF, heat = 4.18f, conductivity = 0.6f, viscosity = 0.18f))
+        add(m(3, "Вода", MaterialPhase.LIQUID, 1f, 0xFF238DFF, heat = 4.18f, conductivity = 0.6f, viscosity = 0.10f, movementSpeed = 1f))
         val liquids = listOf(
             "Масло", "Лава", "Светящийся гель", "Лунная роса", "Мёд", "Молоко", "Сок", "Чернила",
             "Рассол", "Жидкий кристалл", "Слизь", "Морозный эликсир", "Краска", "Сироп",
