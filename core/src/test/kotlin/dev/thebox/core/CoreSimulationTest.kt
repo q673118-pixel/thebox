@@ -219,10 +219,10 @@ class CoreSimulationTest {
         assertEquals(0, s.ages[0])
     }
 
-    @Test fun uraniumMeltsAfterFifteenSecondsWithoutCooling() {
+    @Test fun uraniumMeltsAfterFiveSecondsWithoutCooling() {
         val s = MaterialState(3, 3); s.set(1, 1, 121)
         val engine = ReactionEngine(MaterialRegistry.DEFAULT)
-        repeat(299) { engine.step(s) }
+        repeat(99) { engine.step(s) }
         assertEquals(121, s.materialAt(1, 1))
         engine.step(s)
         assertEquals(179, s.materialAt(1, 1))
@@ -271,11 +271,11 @@ class CoreSimulationTest {
     }
 
 
-    @Test fun uraniumParticleLivesEighteenSecondsAtDefaultSimulationRate() {
+    @Test fun uraniumParticleLivesFiveSecondsAtDefaultSimulationRate() {
         val s = MaterialState(3, 3)
         s.set(1, 1, 186)
         val engine = ReactionEngine(MaterialRegistry.DEFAULT)
-        repeat(360) { engine.step(s) }
+        repeat(100) { engine.step(s) }
         assertTrue((0 until s.size).any { s.materialIds[it] == 186 })
         repeat(2) { engine.step(s) }
         assertTrue((0 until s.size).none { s.materialIds[it] == 186 })
