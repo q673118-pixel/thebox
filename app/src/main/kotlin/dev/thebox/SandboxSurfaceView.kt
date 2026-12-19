@@ -267,17 +267,22 @@ class SandboxSurfaceView(
         if (uraniumParticleCount > 0) {
             val cellW = destination.width() / state.width
             val cellH = destination.height() / state.height
-            val radius = min(cellW, cellH) * 0.82f
+            val radius = min(cellW, cellH)
             for (p in 0 until uraniumParticleCount) {
                 val index = uraniumParticleIndices[p]
                 val age = ((snapshotAges[index] and Int.MAX_VALUE) ushr 3).coerceIn(0, 100)
                 val fade = 1f - age / 100f
-                uraniumGlowPaint.color = blend(0xFFFF9A32.toInt(), 0xFFFFF4C2.toInt(),
-                    (0.22f + fade * 0.58f).coerceIn(0f, 1f))
-                uraniumGlowPaint.alpha = (90 + fade * 165f).toInt().coerceIn(0, 255)
                 val cx = destination.left + (index % state.width + 0.5f) * cellW
                 val cy = destination.top + (index / state.width + 0.5f) * cellH
-                canvas.drawCircle(cx, cy, radius, uraniumGlowPaint)
+                val hot = blend(0xFFFF8A20.toInt(), 0xFFFFF4C2.toInt(),
+                    (0.18f + fade * 0.68f).coerceIn(0f, 1f))
+                // Soft outer halo plus an oversized bright core make the pixel
+                // cloud readable at phone scale without adding simulation cells.
+                uraniumGlowPaint.color = hot
+                uraniumGlowPaint.alpha = (34 + fade * 92f).toInt().coerceIn(0, 255)
+                canvas.drawCircle(cx, cy, radius * 2.15f, uraniumGlowPaint)
+                uraniumGlowPaint.alpha = (125 + fade * 130f).toInt().coerceIn(0, 255)
+                canvas.drawCircle(cx, cy, radius * 1.18f, uraniumGlowPaint)
             }
         }
         // Explicit world bounds: everything outside the scene remains graphite.
