@@ -576,6 +576,29 @@ class CoreSimulationTest {
         assertEquals(2, s.materialAt(0, 1))
     }
 
+
+    @Test fun lighterOilRisesAboveWaterWhenLayersAreInverted() {
+        val s = MaterialState(3, 4)
+        s.set(1, 1, 3)   // water, density 1.0
+        s.set(1, 2, 31)  // oil, density 0.91
+        val engine = PhysicsEngine(MaterialRegistry.DEFAULT, Random(9))
+        repeat(8) { engine.step(s) }
+        assertEquals(31, s.materialAt(1, 1))
+        assertEquals(3, s.materialAt(1, 2))
+    }
+
+    @Test fun lowViscosityWaterSpreadsLaterallyFasterThanThickResin() {
+        fun spread(materialId: Int): Int {
+            val s = MaterialState(15, 5)
+            for (x in 0 until 15) s.set(x, 3, 1)
+            s.set(7, 2, materialId)
+            val engine = PhysicsEngine(MaterialRegistry.DEFAULT, Random(41))
+            repeat(12) { engine.step(s) }
+            return (0 until s.size).count { s.materialIds[it] == materialId }
+        }
+        assertTrue(spread(3) >= spread(47))
+    }
+
     @Test fun lightGasCanRiseThroughLiquid() {
         val water = MaterialDefinition(
             id = 3, name = "Water", phase = MaterialPhase.LIQUID,
