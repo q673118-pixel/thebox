@@ -260,30 +260,35 @@ class ReactionEngine(
         s.markDirty()
         if (nextLifetime % URANIUM_PARTICLE_MOVE_INTERVAL != 0) return
 
-        var x = i % s.width + URANIUM_DX[direction]
-        var y = i / s.width + URANIUM_DY[direction]
-        if (x !in 0 until s.width) {
-            direction = URANIUM_REFLECT_X[direction]
-            x = i % s.width + URANIUM_DX[direction]
+        var current = i
+        // Two grid cells per simulation tick: faster arcade-style travel.
+        // Each crossed cell is consumed by the moving energy pixel.
+        repeat(2) {
+            var x = current % s.width + URANIUM_DX[direction]
+            var y = current / s.width + URANIUM_DY[direction]
+            if (x !in 0 until s.width) {
+                direction = URANIUM_REFLECT_X[direction]
+                x = current % s.width + URANIUM_DX[direction]
+            }
+            if (y !in 0 until s.height) {
+                direction = URANIUM_REFLECT_Y[direction]
+                y = current / s.width + URANIUM_DY[direction]
+            }
+            if (x !in 0 until s.width || y !in 0 until s.height) return
+            val target = y * s.width + x
+            if (s.materialIds[target] == 186) {
+                clear(s, current)
+                return
+            }
+            s.materialIds[target] = 186
+            s.temperatures[target] = s.temperatures[current]
+            s.ages[target] = URANIUM_MOVE_MARKER or (nextLifetime shl 3) or direction
+            s.materialIds[current] = 0
+            s.temperatures[current] = 20f
+            s.ages[current] = 0
+            s.markActive(target)
+            current = target
         }
-        if (y !in 0 until s.height) {
-            direction = URANIUM_REFLECT_Y[direction]
-            y = i / s.width + URANIUM_DY[direction]
-        }
-        if (x !in 0 until s.width || y !in 0 until s.height) return
-
-        val target = y * s.width + x
-        if (s.materialIds[target] == 186) {
-            clear(s, i)
-            return
-        }
-        s.materialIds[target] = 186
-        s.temperatures[target] = s.temperatures[i]
-        s.ages[target] = URANIUM_MOVE_MARKER or (nextLifetime shl 3) or direction
-        s.materialIds[i] = 0
-        s.temperatures[i] = 20f
-        s.ages[i] = 0
-        s.markActive(target)
         s.markDirty()
     }
 
