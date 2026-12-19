@@ -188,14 +188,14 @@ class ReactionEngine(
             heatNeighbours(s, i)
             return
         }
-        s.ages[i] = (s.ages[i] + 1).coerceAtMost(300)
+        s.ages[i] = (s.ages[i] + 1).coerceAtMost(100)
         val progress = s.ages[i]
         val next = (s.temperatures[i] + 0.35f).coerceAtMost(220f)
         if (next != s.temperatures[i]) s.temperatures[i] = next
         s.markDirty()
         heatNeighbours(s, i)
-        // The simulation runs at 20 ticks per second: 300 ticks = 15 seconds.
-        if (progress >= 300) {
+        // At the default 20 Hz, 100 ticks = 5 seconds.
+        if (progress >= 100) {
             change(s, i, 179) // molten uranium (game material)
             s.ages[i] = 0
             s.temperatures[i] = 220f
@@ -217,7 +217,7 @@ class ReactionEngine(
         // independent pixels, then retire the source. No real-world blast
         // physics or energy calculations are represented here.
         val elapsed = s.ages[i] - 100
-        if (elapsed <= 36 && elapsed % 2 == 0) {
+        if (elapsed <= 24 && elapsed % 1 == 0) {
             repeat(8) { direction ->
                 // Emit one pixel along each octant so particles radiate away
                 // from the source instead of randomly walking back into it.
@@ -240,8 +240,8 @@ class ReactionEngine(
     }
 
     /**
-     * A particle lives for 360 simulation ticks (18 seconds at default 20 Hz).
-     * It advances one cell every four ticks, fades gradually, and reflects at
+     * A particle lives for 100 simulation ticks (5 seconds at default 20 Hz).
+     * It advances one cell per tick, fades gradually, and reflects at
      * scene edges so small test scenes do not truncate its lifetime.
      */
     private fun processUraniumParticle(s: MaterialState, i: Int) {
@@ -289,8 +289,8 @@ class ReactionEngine(
 
     private companion object {
         const val URANIUM_MOVE_MARKER = Int.MIN_VALUE
-        const val URANIUM_PARTICLE_LIFETIME_TICKS = 360
-        const val URANIUM_PARTICLE_MOVE_INTERVAL = 4
+        const val URANIUM_PARTICLE_LIFETIME_TICKS = 100
+        const val URANIUM_PARTICLE_MOVE_INTERVAL = 1
         val URANIUM_REFLECT_X = intArrayOf(4, 3, 2, 1, 0, 7, 6, 5)
         val URANIUM_REFLECT_Y = intArrayOf(0, 7, 6, 5, 4, 3, 2, 1)
         val URANIUM_DX = intArrayOf(1, 1, 0, -1, -1, -1, 0, 1)
