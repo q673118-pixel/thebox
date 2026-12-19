@@ -579,6 +579,8 @@ class CoreSimulationTest {
 
     @Test fun lighterOilRisesAboveWaterWhenLayersAreInverted() {
         val s = MaterialState(3, 4)
+        for (y in 1..3) { s.set(0, y, 1); s.set(2, y, 1) }
+        for (x in 0..2) s.set(x, 3, 1)
         s.set(1, 1, 3)   // water, density 1.0
         s.set(1, 2, 31)  // oil, density 0.91
         val engine = PhysicsEngine(MaterialRegistry.DEFAULT, Random(9))
@@ -594,7 +596,9 @@ class CoreSimulationTest {
             s.set(7, 2, materialId)
             val engine = PhysicsEngine(MaterialRegistry.DEFAULT, Random(41))
             repeat(12) { engine.step(s) }
-            return (0 until s.size).count { s.materialIds[it] == materialId }
+            val occupied = (0 until s.size).filter { s.materialIds[it] == materialId }
+            return if (occupied.isEmpty()) 0 else
+                occupied.maxOf { it % s.width } - occupied.minOf { it % s.width }
         }
         assertTrue(spread(3) >= spread(47))
     }
