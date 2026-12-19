@@ -240,7 +240,7 @@ class CoreSimulationTest {
         val s = MaterialState(15, 15)
         for (y in 0 until 15) for (x in 0 until 15) s.set(x, y, 1)
         s.set(7, 7, 179)
-        s.ages[s.index(7, 7)] = 99
+        s.ages[s.index(7, 7)] = 0
         val engine = ReactionEngine(MaterialRegistry.DEFAULT, random = Random(7))
 
         engine.step(s)
@@ -255,7 +255,7 @@ class CoreSimulationTest {
         val s = MaterialState(31, 31)
         for (y in 0 until 31) for (x in 0 until 31) s.set(x, y, 1)
         s.set(15, 15, 179)
-        s.ages[s.index(15, 15)] = 99
+        s.ages[s.index(15, 15)] = 0
         val engine = ReactionEngine(MaterialRegistry.DEFAULT, random = Random(23))
 
         engine.step(s)
