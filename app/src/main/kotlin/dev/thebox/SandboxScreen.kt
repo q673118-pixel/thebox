@@ -62,6 +62,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     var playing by remember { mutableStateOf(true) }
     var brush by remember { mutableIntStateOf(4) }
     var speed by remember { mutableIntStateOf(1) }
+    var timeScale by remember { mutableFloatStateOf(1f) }
     var tool by remember { mutableStateOf(PaintTool.BRUSH) }
     var showMaterials by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
@@ -157,7 +158,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
         }
     }
 
-    LaunchedEffect(playing, speed, foreground, state) {
+    LaunchedEffect(playing, speed, timeScale, foreground, state) {
         var nextTick = System.nanoTime()
         var simulationStep = 0
         while (playing && foreground) {
@@ -180,7 +181,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
                     }
                 }
                 if (stateChanged) revision.incrementAndGet()
-                nextTick += 50_000_000L
+                nextTick += (50_000_000.0 / timeScale.toDouble()).toLong().coerceAtLeast(1L)
                 val afterStep = System.nanoTime()
                 if (afterStep - nextTick > 200_000_000L) nextTick = afterStep
             } else {
@@ -297,7 +298,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     if (showCanvasSettings) {
         AlertDialog(
             onDismissRequest = { showCanvasSettings = false },
-            title = { Text("Размер холста") },
+            title = { Text("Настройки сцены") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Задайте ширину и высоту в клетках. Будет создан новый пустой холст.",
@@ -314,6 +315,17 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
                         label = { Text("Высота") },
                         singleLine = true
                     )
+                    Text("Скорость времени: ${"%.2f".format(java.util.Locale.US, timeScale)}×",
+                        style = MaterialTheme.typography.titleSmall)
+                    Slider(
+                        value = timeScale,
+                        onValueChange = { timeScale = it },
+                        valueRange = 0.25f..4f,
+                        steps = 14
+                    )
+                    Text("0,25× — медленно · 1× — обычно · 4× — быстро",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
                     Text("Лимит: $MAX_SCENE_CELLS клеток суммарно.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall)
