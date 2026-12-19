@@ -251,6 +251,18 @@ class PhysicsEngine(private val registry: MaterialRegistry, private val random: 
 
     private fun moveLiquid(s: MaterialState, x: Int, y: Int, id: Int) {
         val from = y * s.width + x
+        // Buoyancy correction: a lighter liquid trapped below a denser liquid
+        // exchanges upward instead of remaining in an inverted layer.
+        if (y > 0) {
+            val above = from - s.width
+            val aboveId = s.materialIds[above]
+            if (aboveId in phase.indices &&
+                phase[aboveId] == MaterialPhase.LIQUID.ordinal &&
+                density[id] < density[aboveId]) {
+                s.swap(from, above)
+                return
+            }
+        }
         moveFalling(s, x, y, id)
         if (s.materialIds[from] != id) return
 
