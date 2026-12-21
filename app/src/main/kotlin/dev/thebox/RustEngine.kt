@@ -11,5 +11,6 @@ internal object RustEngine {
     external fun nativeSnapshotIds(handle: Long): IntArray?
     external fun nativeSnapshotTemperatures(handle: Long): FloatArray?
     external fun nativeSnapshotRgba(handle: Long): IntArray?
+    external fun nativeSnapshotAges(handle: Long): IntArray?
     external fun nativeReplaceState(handle: Long, ids: IntArray, temperatures: FloatArray, ages: IntArray): Int
 }
