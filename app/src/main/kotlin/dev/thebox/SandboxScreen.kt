@@ -50,14 +50,23 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     }
     val lock = remember { Any() }
     val revision = remember { AtomicLong(0L) }
+    val surfaceViewRef = remember { mutableStateOf<SandboxSurfaceView?>(null) }
+    val rustHandle = remember(state) {
+        val handle = RustEngine.nativeCreateWorld(state.width, state.height)
+        check(handle != 0L) { "Не удалось создать Rust world" }
+        check(RustEngine.nativeReplaceState(handle, state.materialIds, state.temperatures, state.ages) == 1) {
+            RustEngine.nativeDestroyWorld(handle)
+            "Не удалось передать сцену в Rust"
+        }
+        handle
+    }
+    DisposableEffect(rustHandle) {
+        onDispose {
+            surfaceViewRef.value?.setNativePixels(null)
+            RustEngine.nativeDestroyWorld(rustHandle)
+        }
+    }
     val registry = remember { MaterialRegistry.DEFAULT }
-    val physics = remember { PhysicsEngine(registry) }
-    val hydrostatic = remember { HydrostaticPressureEngine() }
-    val thermal = remember { ThermalEngine(registry) }
-    val cooling = remember { CoolingCirculationEngine() }
-    val powerPlant = remember { PowerPlantEngine() }
-    val reactions = remember { ReactionEngine(registry) }
-    val mixing = remember { MaterialMixingEngine(registry) }
     var selected by remember { mutableIntStateOf(2) }
     var playing by remember { mutableStateOf(true) }
     var brush by remember { mutableIntStateOf(4) }
@@ -167,16 +176,22 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
                 val stateChanged = withContext(Dispatchers.Default) {
                     synchronized(lock) {
                         val versionBefore = state.mutationVersion
+                        check(RustEngine.nativeReplaceState(
+                            rustHandle, state.materialIds, state.temperatures, state.ages
+                        ) == 1) { "Rust world rejected state snapshot" }
                         repeat(speed) {
-                            physics.step(state)
-                            hydrostatic.step(state)
-                            if (simulationStep % 3 == 0) mixing.step(state)
-                            if (simulationStep % 4 == 0) thermal.step(state)
-                            cooling.step(state)
-                            powerPlant.step(state)
-                            reactions.step(state)
+                            check(RustEngine.nativeStep(rustHandle) >= 0L) { "Rust simulation step failed" }
                             simulationStep++
                         }
+                        val ids = checkNotNull(RustEngine.nativeSnapshotIds(rustHandle))
+                        val temperatures = checkNotNull(RustEngine.nativeSnapshotTemperatures(rustHandle))
+                        val ages = checkNotNull(RustEngine.nativeSnapshotAges(rustHandle))
+                        System.arraycopy(ids, 0, state.materialIds, 0, state.size)
+                        System.arraycopy(temperatures, 0, state.temperatures, 0, state.size)
+                        System.arraycopy(ages, 0, state.ages, 0, state.size)
+                        state.markDirty()
+                        val rgba = RustEngine.nativeSnapshotRgba(rustHandle)
+                        if (rgba != null) surfaceViewRef.value?.setNativePixels(rgba)
                         state.mutationVersion != versionBefore
                     }
                 }
@@ -197,10 +212,11 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
         key(state) {
         AndroidView(
             factory = { viewContext -> SandboxSurfaceView(viewContext, state, registry, lock, revision).apply {
+                surfaceViewRef.value = this
                 setBrush(selected, brush, tool)
                 setAnimating(playing && foreground)
             } },
-            update = { it.setBrush(selected, brush, tool); it.setAnimating(playing && foreground) },
+            update = { surfaceViewRef.value = it; it.setBrush(selected, brush, tool); it.setAnimating(playing && foreground) },
             modifier = Modifier.weight(1f).fillMaxWidth()
         )
         }
