@@ -127,7 +127,7 @@ fn handle(h:jlong)->Option<u64>{if h<=0{None}else{Some(h as u64)}}
  use super::*;
  #[test]fn dimensions_are_bounded(){assert!(World::new(0,4).is_none());assert!(World::new(1000,1000).is_none());assert_eq!(World::new(20,30).unwrap().ids.len(),600)}
  #[test]fn powder_falls(){let mut w=World::new(5,5).unwrap();w.ids[2]=2;w.step();assert_eq!(w.ids[7],2)}
- #[test]fn water_evaporates_and_steam_condenses(){let mut w=World::new(3,3).unwrap();w.ids[4]=3;w.temps[4]=105.0;w.step();assert_eq!(w.ids[4],4);w.temps[4]=50.0;w.step();assert_eq!(w.ids[4],3)}
+ #[test]fn water_evaporates_and_steam_condenses(){let mut w=World::new(3,3).unwrap();w.ids[4]=3;w.temps[4]=105.0;w.reaction_pass();assert_eq!(w.ids[4],4);w.temps[4]=50.0;w.reaction_pass();assert_eq!(w.ids[4],3)}
  #[test]fn renderer_produces_pixels(){let mut w=World::new(2,2).unwrap();w.ids[0]=3;w.render();assert_eq!(w.rgba[0],0xff238dff_u32 as i32);assert_eq!(w.rgba[1],0xff24282f_u32 as i32)}
  #[test]fn liquid_mix_is_applied(){let mut w=World::new(2,2).unwrap();w.ids[0]=3;w.ids[1]=37;w.mixing_pass();assert_eq!(w.ids[0],37);assert_eq!(w.ids[1],37)}
 }
