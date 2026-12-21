@@ -30,7 +30,7 @@ fn material(id: i32) -> Material {
         1 | 5 | 55..=87 | 121..=124 | 141..=178 | 180..=185 => Phase::Solid,
         _ => Phase::Solid,
     };
-    let (density, viscosity, heat, conductivity, color) = match id {
+    let (density, viscosity, heat, conductivity, color): (f32, f32, f32, f32, u32) = match id {
         1 => (2.6,0.5,0.84,0.22,0xff858b9b), 2 => (1.6,0.5,0.84,0.035,0xffffc15a),
         3 => (1.0,0.10,4.18,0.60,0xff238dff), 4 => (0.001,0.5,1.0,0.02,0xffb7c6e5),
         5 => (0.7,0.5,1.7,0.16,0xff9a623d), 6 => (0.0,0.5,1.0,0.0,0xffff6338),
