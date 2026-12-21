@@ -66,6 +66,12 @@ class SandboxSurfaceView(
     @Volatile private var animating = true
     private val destination = RectF()
     private var bitmapRevision = Long.MIN_VALUE
+    @Volatile private var nativePixels: IntArray? = null
+
+    fun setNativePixels(values: IntArray?) {
+        nativePixels = values?.takeIf { it.size == pixels.size }?.copyOf()
+        invalidate()
+    }
     private var materialId = 2
     private var brushRadius = 4
     private var tool = PaintTool.BRUSH
@@ -119,6 +125,10 @@ class SandboxSurfaceView(
         if (revisionToRender != Long.MIN_VALUE) {
             fireSourceCount = 0
             uraniumParticleCount = 0
+            val nativeFrame = nativePixels
+            if (nativeFrame != null && nativeFrame.size == pixels.size) {
+                System.arraycopy(nativeFrame, 0, pixels, 0, pixels.size)
+            } else {
             for (i in snapshotIds.indices) {
                 val id = snapshotIds[i]
                 if (id == 6) fireSourceIndices[fireSourceCount++] = i
@@ -248,6 +258,7 @@ class SandboxSurfaceView(
                         (-temp / 180f).coerceIn(0f, 0.28f))
                     else -> textured
                 }
+            }
             }
             bitmap.setPixels(pixels, 0, state.width, 0, 0, state.width, state.height)
             bitmapRevision = revisionToRender
