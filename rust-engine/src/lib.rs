@@ -133,7 +133,34 @@ impl World {
   }}
  }
  fn neighbor_has(&self,i:usize,id:i32)->bool{let x=i%self.width;let y=i/self.width;[if x>0{Some(i-1)}else{None},if x+1<self.width{Some(i+1)}else{None},if y>0{Some(i-self.width)}else{None},if y+1<self.height{Some(i+self.width)}else{None}].into_iter().flatten().any(|j|self.ids[j]==id)}
- fn render(&mut self){for i in 0..self.ids.len(){let id=self.ids[i];if id==0{self.rgba[i]=0xff24282f_u32 as i32;continue}let mut c=material(id).color;let t=self.temps[i];if t>100.0{let glow=((t-100.0)/700.0).clamp(0.0,0.75);let r=((c>>16)&255) as f32;let g=((c>>8)&255) as f32;let b=(c&255) as f32;let nr=(r+(255.0-r)*glow) as u32;let ng=(g+(100.0-g)*glow) as u32;let nb=(b+(30.0-b)*glow) as u32;c=(c&0xff000000)|(nr<<16)|(ng<<8)|nb}self.rgba[i]=c as i32}}
+ fn render(&mut self){
+  for i in 0..self.ids.len(){
+   let id=self.ids[i];if id==0{self.rgba[i]=0xff24282f_u32 as i32;continue}
+   let m=material(id);let x=i%self.width;let y=i/self.width;
+   let grain=((x.wrapping_mul(17)+y.wrapping_mul(31)+id as usize*13)^((x.wrapping_mul(y))<<1))&31;
+   let broad=((x/3*7+y/3*11+id as usize*5)&15) as f32;
+   let fine=((x*3+y*5+id as usize)&7) as f32;
+   let mut c=m.color;
+   let shade=match m.phase{
+    Phase::Powder=>0.91+(((grain as f32+broad) as usize)&7) as f32*0.014,
+    Phase::Liquid=>{let ripple=((x/4+y/2+broad as usize)&7);match ripple{0=>1.13,1|2=>1.04,3|4|5=>0.96,_=>0.88}},
+    Phase::Gas=>0.94+(((broad+fine) as usize)&7) as f32*0.012,
+    Phase::Solid=>{let facet=(x/3*5+y/3*7+id as usize)&7;0.88+facet as f32*0.025},
+    Phase::Energy=>1.0,
+   };
+   let mut channels=[((c>>16)&255) as f32,((c>>8)&255) as f32,(c&255) as f32];
+   for v in &mut channels{*v=(*v*shade).clamp(0.0,255.0)}
+   if id==178&&self.ages[i]>0{let pulse=(x+y)&3;let blend=0.62;let target=[85.0,201.0,240.0];for k in 0..3{channels[k]=channels[k]*(1.0-blend)+target[k]*blend;if pulse==0{channels[k]=(channels[k]*1.12).min(255.0)}}}
+   if id==181{let f=if (x+y)&3==0{1.18}else{0.94+fine*0.008};for v in &mut channels{*v=(*v*f).min(255.0)}}
+   if id==182{let f=if (self.ages[i]+x as i32+y as i32)&7<3{1.12}else{0.96};for v in &mut channels{*v=(*v*f).min(255.0)}}
+   if id==183{let t=(self.ages[i].clamp(0,24) as f32/24.0);for k in 0..3{channels[k]=channels[k]*0.55+[101.0,217.0,242.0][k]*(0.45*t)}}
+   if id==184{let t=(self.ages[i].clamp(0,40) as f32/40.0);for k in 0..3{channels[k]=channels[k]*(1.0-0.55*t)+[141.0,255.0,182.0][k]*(0.55*t)}}
+   if id==185{for k in 0..3{channels[k]=channels[k]*0.62+[114.0,203.0,239.0][k]*0.38}}
+   if id==6{let f=(grain*3+self.ages[i] as usize*5+x*11)&31;let col=if f<3{[255.0,249.0,196.0]}else if f<8{[255.0,212.0,91.0]}else if f<16{[255.0,152.0,45.0]}else if f<25{[239.0,84.0,37.0]}else{[185.0,47.0,29.0]};channels=col}
+   let t=self.temps[i];if t>90.0{let a=((t-90.0)/900.0).clamp(0.0,0.42);let hot=[255.0,100.0,46.0];for k in 0..3{channels[k]=channels[k]*(1.0-a)+hot[k]*a}}else if t<0.0{let a=(-t/180.0).clamp(0.0,0.28);let cold=[117.0,191.0,255.0];for k in 0..3{channels[k]=channels[k]*(1.0-a)+cold[k]*a}}
+   c=0xff000000|((channels[0] as u32)<<16)|((channels[1] as u32)<<8)|(channels[2] as u32);self.rgba[i]=c as i32;
+  }
+ }
 }
 
 fn handle(h:jlong)->Option<u64>{if h<=0{None}else{Some(h as u64)}}
