@@ -1,217 +1,132 @@
-//! Native simulation core for TheBox.
-//!
-//! Rust owns the world storage and simulation step. Android/Kotlin owns UI,
-//! lifecycle and file-picker integration. The handle table serializes native
-//! access and prevents aliasing mutable references across JNI calls.
+//! TheBox native engine. Rust owns simulation state, physics, thermal and reaction passes.
+//! Kotlin is the Android/UI shell; JNI handles are serialized by a global mutex.
 
-use jni::objects::JObject;
-use jni::sys::{jint, jintArray as RawIntArray, jlong};
+use jni::objects::{JIntArray, JFloatArray, JObject};
+use jni::sys::{jint, jintArray, jlong};
 use jni::JNIEnv;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 const MAX_CELLS: usize = 500_000;
+const AMBIENT: f32 = 20.0;
 static NEXT_HANDLE: AtomicU64 = AtomicU64::new(1);
 static WORLDS: OnceLock<Mutex<HashMap<u64, World>>> = OnceLock::new();
+fn worlds() -> &'static Mutex<HashMap<u64, World>> { WORLDS.get_or_init(|| Mutex::new(HashMap::new())) }
 
-fn worlds() -> &'static Mutex<HashMap<u64, World>> {
-    WORLDS.get_or_init(|| Mutex::new(HashMap::new()))
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase { Solid, Powder, Liquid, Gas, Energy }
+#[derive(Clone, Copy)]
+struct Material { phase: Phase, density: f32, viscosity: f32, mobility: f32, heat: f32, conductivity: f32, color: u32, flammable: bool, ignition: f32 }
+
+// Stable IDs mirror MaterialCatalog and IndustrialMaterialCatalog. Unknown IDs are immovable,
+// preserving forward compatibility for scene files containing newer catalog entries.
+fn material(id: i32) -> Material {
+    let phase = match id {
+        2 | 7..=30 => Phase::Powder,
+        3 | 31..=54 | 125..=140 | 179 => Phase::Liquid,
+        4 | 88..=106 => Phase::Gas,
+        6 | 107..=120 | 186 => Phase::Energy,
+        1 | 5 | 55..=87 | 121..=124 | 141..=178 | 180..=185 => Phase::Solid,
+        _ => Phase::Solid,
+    };
+    let (density, viscosity, heat, conductivity, color) = match id {
+        1 => (2.6,0.5,0.84,0.22,0xff858b9b), 2 => (1.6,0.5,0.84,0.035,0xffffc15a),
+        3 => (1.0,0.10,4.18,0.60,0xff238dff), 4 => (0.001,0.5,1.0,0.02,0xffb7c6e5),
+        5 => (0.7,0.5,1.7,0.16,0xff9a623d), 6 => (0.0,0.5,1.0,0.0,0xffff6338),
+        7..=30 => (if id==16||id==28 {0.72} else {1.1},0.5,0.9,0.04,0xff9a958d),
+        31..=54 => (if id==32 {2.8} else {1.0}, if id==31 {0.30} else {0.55},2.0,0.16,0xffb98b35),
+        55..=87 => (if id==57 {2.5} else {2.0},0.5,0.8,0.4,0xff9aa5b0),
+        88..=106 => (0.0012,0.5,1.0,0.015,0xffaeb9c9),
+        121..=124 => (2.5,0.5,0.8,0.1,0xff91a77a),
+        125..=140 => (if id==136||id==137 {0.001} else {0.9},0.4,2.0,0.1,0xffb77b42),
+        141..=178 => (2.0,0.5,0.8,0.2,0xff9299a4),
+        179 => (2.8,0.8,0.84,0.72,0xffff5a18),
+        180..=185 => (2.0,0.5,0.8,0.25,0xff8995a3),
+        186 => (0.0,0.5,1.0,0.0,0xffa6d45d),
+        _ => (1.0,0.5,1.0,0.1,0xff808080),
+    };
+    let mobility = match phase {
+        Phase::Powder => (0.96 - density * 0.055).clamp(0.55,0.96),
+        Phase::Liquid => if id==3 {1.0} else {(0.995 - viscosity*0.24).clamp(0.42,0.995)},
+        Phase::Gas => 0.96,
+        _ => 0.0,
+    };
+    let flammable = matches!(id,5|16|17|26|27|28|31|46|47|63|64|72|74|75|82..=85|126..=128|136|137|151|157..=162);
+    let ignition = match id { 17=>230.0, 31|126=>260.0, 46|157|158=>210.0, 47|151=>280.0, 5=>300.0, 16|28|72=>340.0, 74|75=>230.0, 63|64=>320.0, 82|84|85|160|162=>250.0, 83|159=>280.0, 136=>300.0, 137=>290.0, _=>320.0 };
+    Material { phase,density,viscosity,mobility,heat,conductivity,color,flammable,ignition }
 }
 
 #[derive(Debug)]
-struct World {
-    width: usize,
-    height: usize,
-    ids: Vec<i32>,
-    temperatures: Vec<f32>,
-    ages: Vec<i32>,
-    tick: u64,
-}
-
+struct World { width:usize,height:usize,ids:Vec<i32>,temps:Vec<f32>,ages:Vec<i32>,tick:u64,rng:u64,rgba:Vec<i32> }
 impl World {
-    fn new(width: usize, height: usize) -> Option<Self> {
-        if width == 0 || height == 0 { return None; }
-        let size = width.checked_mul(height)?;
-        if size > MAX_CELLS { return None; }
-        Some(Self {
-            width, height, ids: vec![0; size],
-            temperatures: vec![20.0; size], ages: vec![0; size], tick: 0,
-        })
-    }
-
-    fn index(&self, x: usize, y: usize) -> Option<usize> {
-        (x < self.width && y < self.height).then_some(y * self.width + x)
-    }
-
-    fn phase(id: i32) -> u8 {
-        match id {
-            2 | 7..=30 => 1,                 // powders
-            3 | 31..=54 | 125..=140 | 179 => 2, // liquids
-            4 | 88..=106 => 3,              // gases
-            _ => 0,
-        }
-    }
-
-    fn step(&mut self) {
-        self.tick = self.tick.saturating_add(1);
-        // Bottom-up traversal prevents a particle from moving more than one
-        // vertical cell per tick. Alternating scan direction reduces bias.
-        let left_to_right = self.tick % 2 == 0;
-        for y in (0..self.height.saturating_sub(1)).rev() {
-            for n in 0..self.width {
-                let x = if left_to_right { n } else { self.width - 1 - n };
-                let i = y * self.width + x;
-                let id = self.ids[i];
-                let phase = Self::phase(id);
-                if phase == 0 { continue; }
-                let below = i + self.width;
-                let target_phase = Self::phase(self.ids[below]);
-                let can_displace = self.ids[below] == 0
-                    || (phase == 2 && target_phase == 1)
-                    || (phase == 3 && target_phase != 0 && target_phase != 3);
-                if can_displace {
-                    self.swap_cells(i, below);
-                    continue;
-                }
-                // Diagonal fall for powders and liquids; gas rises.
-                let directions: [isize; 2] = if (self.tick + x as u64) % 2 == 0 { [-1, 1] } else { [1, -1] };
-                let dy: isize = if phase == 3 { -1 } else { 1 };
-                let ny = y as isize + dy;
-                if ny < 0 || ny >= self.height as isize { continue; }
-                for dx in directions {
-                    let nx = x as isize + dx;
-                    if nx < 0 || nx >= self.width as isize { continue; }
-                    let j = ny as usize * self.width + nx as usize;
-                    if self.ids[j] == 0 {
-                        self.swap_cells(i, j);
-                        break;
-                    }
-                }
-                if phase == 2 && self.ids[i] == id {
-                    let side_order: [isize; 2] = if (self.tick + x as u64) % 2 == 0 { [-1, 1] } else { [1, -1] };
-                    for dx in side_order {
-                        let nx = x as isize + dx;
-                        if nx >= 0 && nx < self.width as isize {
-                            let j = y * self.width + nx as usize;
-                            if self.ids[j] == 0 { self.swap_cells(i, j); break; }
-                        }
-                    }
-                }
-            }
-        }
-        for age in &mut self.ages {
-            if *age < i32::MAX { *age += 1; }
-        }
-    }
-
-    fn swap_cells(&mut self, a: usize, b: usize) {
-        self.ids.swap(a, b);
-        self.temperatures.swap(a, b);
-        self.ages.swap(a, b);
-    }
+ fn new(w:usize,h:usize)->Option<Self>{let n=w.checked_mul(h)?;if w==0||h==0||n>MAX_CELLS{return None}Some(Self{width:w,height:h,ids:vec![0;n],temps:vec![AMBIENT;n],ages:vec![0;n],tick:0,rng:0x9e3779b97f4a7c15,rgba:vec![0xff24282f_u32 as i32;n]})}
+ fn rand(&mut self)->u32{self.rng^=self.rng<<13;self.rng^=self.rng>>7;self.rng^=self.rng<<17;self.rng as u32}
+ fn chance(&mut self,p:f32)->bool{(self.rand() as f64/ u32::MAX as f64)<p as f64}
+ fn idx(&self,x:usize,y:usize)->usize{y*self.width+x}
+ fn swap(&mut self,a:usize,b:usize){self.ids.swap(a,b);self.temps.swap(a,b);self.ages.swap(a,b);}
+ fn can_displace(&self,target:i32,mover:i32)->bool{if target==0{return true}let a=material(mover);let b=material(target);match b.phase{Phase::Gas=>matches!(a.phase,Phase::Powder|Phase::Liquid),Phase::Powder|Phase::Liquid=>matches!(a.phase,Phase::Powder|Phase::Liquid)&&a.density>b.density,_=>false}}
+ fn gas_displace(&self,target:i32,id:i32,dy:i32)->bool{if target==0{return true}let a=material(id);let b=material(target);match b.phase{Phase::Gas=>if dy>0{a.density>b.density}else{a.density<b.density},Phase::Liquid|Phase::Powder=>dy<0&&a.density<b.density,_=>false}}
+ fn step(&mut self){
+  self.tick=self.tick.saturating_add(1);
+  // Powder and liquid movement: one vertical cell maximum per tick.
+  for y in (0..self.height.saturating_sub(1)).rev(){let rev=self.rand()&1==0;for n in 0..self.width{let x=if rev{n}else{self.width-1-n};let i=self.idx(x,y);let id=self.ids[i];if id<=0{continue}let m=material(id);
+   if !matches!(m.phase,Phase::Powder|Phase::Liquid)||!self.chance(m.mobility){continue}
+   if y>0&&m.phase==Phase::Liquid{let a=i-self.width;let above=material(self.ids[a]);if above.phase==Phase::Liquid&&m.density<above.density{self.swap(i,a);continue}}
+   let below=i+self.width;if self.can_displace(self.ids[below],id){self.swap(i,below);continue}
+   let first=if self.rand()&1==0{-1isize}else{1};
+   let mut moved=false;
+   for dx in [first,-first]{let nx=x as isize+dx;if nx>=0&&nx<self.width as isize{let j=below as isize+dx;if self.can_displace(self.ids[j as usize],id){self.swap(i,j as usize);moved=true;break}}}
+   if moved||m.phase==Phase::Powder||self.ids[i]!=id{continue}
+   let spread=(1.0+(1.0-m.viscosity)*5.0) as usize;let chance=(0.98-m.viscosity*0.70).clamp(0.2,0.98);
+   for dir in [first,-first]{let mut cx=x as isize;for _ in 0..spread{let nx=cx+dir;if nx<0||nx>=self.width as isize{break}let j=y*self.width+nx as usize;let tid=self.ids[j];if !self.can_displace(tid,id)|| (tid==0&&!self.chance(chance)){break}self.swap((y*self.width+cx as usize),j);cx=nx;if tid!=0{break}}if cx!=x as isize{break}}
+  }}
+  // Gas rises or settles according to relative density.
+  for pass in 0..2{let ys:Vec<usize>=if pass==0{(1..self.height).collect()}else{(0..self.height.saturating_sub(1)).rev().collect()};for y in ys{for n in 0..self.width{let x=if self.rand()&1==0{n}else{self.width-1-n};let i=self.idx(x,y);let id=self.ids[i];if id<=0||material(id).phase!=Phase::Gas{continue}let m=material(id);let dy=if m.density<=0.0012{-1isize}else{1};if (dy<0&&pass!=0)||(dy>0&&pass!=1){continue}let ny=y as isize+dy;if ny<0||ny>=self.height as isize{continue}let first=if self.rand()&1==0{-1isize}else{1};let mut candidates=Vec::new();let nx=x as isize+first;if nx>=0&&nx<self.width as isize{candidates.push(ny as usize*self.width+nx as usize)}candidates.push(ny as usize*self.width+x);let nx2=x as isize-first;if nx2>=0&&nx2<self.width as isize{candidates.push(ny as usize*self.width+nx2 as usize)}let mut did=false;for j in candidates{if self.gas_displace(self.ids[j],id,dy as i32){self.swap(i,j);did=true;break}}if !did&&self.chance(0.24){let j=(x as isize+first);if j>=0&&j<self.width as isize&&self.gas_displace(self.ids[y*self.width+j as usize],id,0){self.swap(i,y*self.width+j as usize)}}}}}
+  self.fire_pass();
+  self.thermal_pass();
+  self.reaction_pass();
+  self.mixing_pass();
+  self.industrial_pass();
+  for i in 0..self.ids.len(){if self.ids[i]!=0&&self.ages[i]<i32::MAX{self.ages[i]+=1}}
+  self.render();
+ }
+ fn fire_pass(&mut self){for y in (1..self.height).rev(){for x in 0..self.width{let i=self.idx(x,y);if self.ids[i]!=6{continue}let side=if self.rand()&1==0{-1isize}else{1};let up=i-self.width;let diag=x as isize+side;let target=if diag>=0&&diag<self.width as isize&&self.ids[(up as isize+side) as usize]==0&&self.chance(0.62){Some((up as isize+side) as usize)}else if self.ids[up]==0{Some(up)}else if diag>=0&&diag<self.width as isize&&self.ids[(i as isize+side) as usize]==0&&self.chance(0.35){Some((i as isize+side) as usize)}else{None};if let Some(j)=target{self.swap(i,j)}}}}
+ fn thermal_pass(&mut self){let mut d=vec![0.0f32;self.ids.len()];for y in 0..self.height{for x in 0..self.width{let i=self.idx(x,y);let id=self.ids[i];if id<=0{continue}let a=material(id);for j in [if x+1<self.width{Some(i+1)}else{None},if y+1<self.height{Some(i+self.width)}else{None}].into_iter().flatten(){let b_id=self.ids[j];if b_id<=0{continue}let b=material(b_id);if a.conductivity<=0.0||b.conductivity<=0.0{continue}let k=2.0*a.conductivity*b.conductivity/(a.conductivity+b.conductivity);let q=((self.temps[j]-self.temps[i])*k*0.035).clamp(-1.5,1.5);d[i]+=q/a.heat;d[j]-=q/b.heat}
+   let mut faces=0;if x==0||self.ids[i-1]==0{faces+=1}if x+1==self.width||self.ids[i+1]==0{faces+=1}if y==0||self.ids[i-self.width]==0{faces+=1}if y+1==self.height||self.ids[i+self.width]==0{faces+=1}d[i]+=((AMBIENT-self.temps[i])*a.conductivity*faces as f32*0.0008/a.heat).clamp(-0.45,0.45)
+  }}for i in 0..self.ids.len(){if self.ids[i]!=0{self.temps[i]=(self.temps[i]+d[i]).max(-273.15)}}}
+ fn reaction_pass(&mut self){let w=self.width;for i in (0..self.ids.len()).rev(){let id=self.ids[i];if id==0{continue}let x=i%w;let y=i/w;
+  if id==3&&self.temps[i]>=100.0{self.ids[i]=4;self.temps[i]=100.0;self.ages[i]=0;continue}
+  if id==55&&self.temps[i]>=0.0{self.ids[i]=3;self.temps[i]=0.0;self.ages[i]=0;continue}
+  if id==4&&self.temps[i]<85.0{self.ids[i]=3;self.temps[i]=85.0;self.ages[i]=0;continue}
+  if id==6{if self.ages[i]>=18{self.ids[i]=0;self.temps[i]=AMBIENT;self.ages[i]=0;continue}self.temps[i]=self.temps[i].max(620.0);continue}
+  let m=material(id);if m.flammable&&self.temps[i]>=m.ignition{self.ages[i]=self.ages[i].saturating_add(1);self.temps[i]=(self.temps[i]+(620.0-self.temps[i])*0.035).min(760.0);if self.ages[i]%12==0{self.spawn_smoke(x,y)}if self.ages[i]>=match id{5=>92,16|28|72=>110,31|126=>72,46|157|158=>65,74=>58,75|17|84|162=>30,_=>80}{self.ids[i]=match id{5|47|63|82|83|159|161=>28,16|26|27|28|72|74|75|84|85|151|160|162=>8,_=>0};self.temps[i]=AMBIENT;self.ages[i]=0}else if self.chance(0.03){self.spawn_fire(x,y)}}
+  // Local flame ignition and heat transfer.
+  if id!=6&&self.temps[i]>0.0{let mut hot=false;for j in [if x>0{Some(i-1)}else{None},if x+1<w{Some(i+1)}else{None},if y>0{Some(i-w)}else{None},if y+1<self.height{Some(i+w)}else{None}].into_iter().flatten(){if self.ids[j]==6||self.temps[j]>450.0{hot=true;break}}if hot&&m.flammable{self.temps[i]=(self.temps[i]+12.0).min(900.0)}}
+ }}
+ fn spawn_smoke(&mut self,x:usize,y:usize){if y==0{return}let i=(y-1)*self.width+x;if self.ids[i]==0{self.ids[i]=88;self.temps[i]=AMBIENT+20.0;self.ages[i]=0}}
+ fn spawn_fire(&mut self,x:usize,y:usize){let i=if y>0{(y-1)*self.width+x}else{return};if self.ids[i]==0{self.ids[i]=6;self.temps[i]=620.0;self.ages[i]=0}}
+ fn mixing_pass(&mut self){for y in 0..self.height{for x in 0..self.width{let i=self.idx(x,y);let a=self.ids[i];if !matches!(a,3|36|37|38|39|48|164){continue}for j in [if x+1<self.width{Some(i+1)}else{None},if y+1<self.height{Some(i+self.width)}else{None}].into_iter().flatten(){let b=self.ids[j];let product=match (a.min(b),a.max(b)){(3,37)=>Some(37),(3,38)=>Some(38),(3,39)=>Some(39),(3,48)|(36,48)|(37,48)=>Some(48),(3,164)=>Some(164),_=>None};if let Some(p)=product{let t=(self.temps[i]+self.temps[j])*0.5;self.ids[i]=p;self.ids[j]=p;self.temps[i]=t;self.temps[j]=t;self.ages[i]=0;self.ages[j]=0}}}}}
+ fn industrial_pass(&mut self){for i in 0..self.ids.len(){let id=self.ids[i];if id==181{let x=i%self.width;let y=i/self.width;let wet=[if x>0{Some(i-1)}else{None},if x+1<self.width{Some(i+1)}else{None},if y>0{Some(i-self.width)}else{None},if y+1<self.height{Some(i+self.width)}else{None}].into_iter().flatten().any(|j|self.ids[j]==3);if wet{self.ages[i]=self.ages[i].saturating_add(1)}}else if id==182{let hot=(self.temps[i]>40.0)||self.neighbor_has(i,121)||self.neighbor_has(i,179);if hot&&self.neighbor_has(i,3){self.temps[i]=(self.temps[i]+0.8).min(120.0);self.ages[i]=self.ages[i].saturating_add(1)}}else if id==183&&self.neighbor_has(i,4){self.ages[i]=self.ages[i].saturating_add(1)}else if id==184&&self.neighbor_has(i,183)&&self.ages[i]<1_000_000{self.ages[i]+=1}else if id==185{let x=i%self.width;let y=i/self.width;for j in [if x>0{Some(i-1)}else{None},if x+1<self.width{Some(i+1)}else{None},if y>0{Some(i-self.width)}else{None},if y+1<self.height{Some(i+self.width)}else{None}].into_iter().flatten(){if self.ids[j]==3&&self.temps[i]>self.temps[j]{let q=((self.temps[i]-self.temps[j])*0.1).clamp(0.0,2.0);self.temps[i]-=q*0.7;self.temps[j]+=q*0.3}}}}}
+ fn neighbor_has(&self,i:usize,id:i32)->bool{let x=i%self.width;let y=i/self.width;[if x>0{Some(i-1)}else{None},if x+1<self.width{Some(i+1)}else{None},if y>0{Some(i-self.width)}else{None},if y+1<self.height{Some(i+self.width)}else{None}].into_iter().flatten().any(|j|self.ids[j]==id)}
+ fn render(&mut self){for i in 0..self.ids.len(){let id=self.ids[i];if id==0{self.rgba[i]=0xff24282f_u32 as i32;continue}let mut c=material(id).color;let t=self.temps[i];if t>100.0{let glow=((t-100.0)/700.0).clamp(0.0,0.75);let r=((c>>16)&255) as f32;let g=((c>>8)&255) as f32;let b=(c&255) as f32;let nr=(r+(255.0-r)*glow) as u32;let ng=(g+(100.0-g)*glow) as u32;let nb=(b+(30.0-b)*glow) as u32;c=(c&0xff000000)|(nr<<16)|(ng<<8)|nb}self.rgba[i]=c as i32}}
 }
 
-fn key(handle: jlong) -> Option<u64> {
-    if handle <= 0 { None } else { Some(handle as u64) }
-}
+fn handle(h:jlong)->Option<u64>{if h<=0{None}else{Some(h as u64)}}
+#[no_mangle] pub extern "system" fn Java_dev_thebox_RustEngine_nativeCreateWorld(_e:JNIEnv,_o:JObject,w:jint,h:jint)->jlong{let Some(world)=World::new(w as usize,h as usize)else{return 0};let id=NEXT_HANDLE.fetch_add(1,Ordering::Relaxed);if let Ok(mut m)=worlds().lock(){m.insert(id,world);id as jlong}else{0}}
+#[no_mangle] pub extern "system" fn Java_dev_thebox_RustEngine_nativeDestroyWorld(_e:JNIEnv,_o:JObject,h:jlong){if let Some(id)=handle(h){if let Ok(mut m)=worlds().lock(){m.remove(&id);}}}
+#[no_mangle] pub extern "system" fn Java_dev_thebox_RustEngine_nativeSetCell(_e:JNIEnv,_o:JObject,h:jlong,x:jint,y:jint,id:jint,t:f32)->jint{let Some(idh)=handle(h)else{return 0};if x<0||y<0||id<0||!t.is_finite(){return 0}let Ok(mut m)=worlds().lock()else{return 0};let Some(w)=m.get_mut(&idh)else{return 0};if x as usize>=w.width||y as usize>=w.height{return 0}let i=w.idx(x as usize,y as usize);w.ids[i]=id;w.temps[i]=t;w.ages[i]=0;1}
+#[no_mangle] pub extern "system" fn Java_dev_thebox_RustEngine_nativeStep(_e:JNIEnv,_o:JObject,h:jlong)->jlong{let Some(id)=handle(h)else{return -1};let Ok(mut m)=worlds().lock()else{return -1};let Some(w)=m.get_mut(&id)else{return -1};w.step();w.tick as jlong}
+#[no_mangle] pub extern "system" fn Java_dev_thebox_RustEngine_nativeSnapshotIds(mut e:JNIEnv,_o:JObject,h:jlong)->jintArray{let Some(id)=handle(h)else{return std::ptr::null_mut()};let Ok(m)=worlds().lock()else{return std::ptr::null_mut()};let Some(w)=m.get(&id)else{return std::ptr::null_mut()};let Ok(a)=e.new_int_array(w.ids.len() as jint)else{return std::ptr::null_mut()};if e.set_int_array_region(&a,0,&w.ids).is_err(){return std::ptr::null_mut()}a.into_raw()}
+#[no_mangle] pub extern "system" fn Java_dev_thebox_RustEngine_nativeSnapshotTemperatures(mut e:JNIEnv,_o:JObject,h:jlong)->jni::sys::jfloatArray{let Some(id)=handle(h)else{return std::ptr::null_mut()};let Ok(m)=worlds().lock()else{return std::ptr::null_mut()};let Some(w)=m.get(&id)else{return std::ptr::null_mut()};let Ok(a)=e.new_float_array(w.temps.len() as jint)else{return std::ptr::null_mut()};if e.set_float_array_region(&a,0,&w.temps).is_err(){return std::ptr::null_mut()}a.into_raw()}
+#[no_mangle] pub extern "system" fn Java_dev_thebox_RustEngine_nativeSnapshotRgba(mut e:JNIEnv,_o:JObject,h:jlong)->jintArray{let Some(id)=handle(h)else{return std::ptr::null_mut()};let Ok(m)=worlds().lock()else{return std::ptr::null_mut()};let Some(w)=m.get(&id)else{return std::ptr::null_mut()};let Ok(a)=e.new_int_array(w.rgba.len() as jint)else{return std::ptr::null_mut()};if e.set_int_array_region(&a,0,&w.rgba).is_err(){return std::ptr::null_mut()}a.into_raw()}
+#[no_mangle] pub extern "system" fn Java_dev_thebox_RustEngine_nativeReplaceState(mut e:JNIEnv,_o:JObject,h:jlong,ids:JIntArray,temps:JFloatArray,ages:JIntArray)->jint{let Some(id)=handle(h)else{return 0};let Ok(mut m)=worlds().lock()else{return 0};let Some(w)=m.get_mut(&id)else{return 0};let n=w.ids.len() as jint;if e.get_array_length(&ids).ok()!=Some(n)||e.get_array_length(&temps).ok()!=Some(n)||e.get_array_length(&ages).ok()!=Some(n){return 0}if e.get_int_array_region(&ids,0,&mut w.ids).is_err()||e.get_float_array_region(&temps,0,&mut w.temps).is_err()||e.get_int_array_region(&ages,0,&mut w.ages).is_err(){return 0}if w.ids.iter().any(|v|*v<0)||w.temps.iter().any(|v|!v.is_finite())||w.ages.iter().any(|v|*v<0){return 0}1}
 
-#[no_mangle]
-pub extern "system" fn Java_dev_thebox_RustEngine_nativeCreateWorld(
-    _env: JNIEnv, _object: JObject, width: jint, height: jint,
-) -> jlong {
-    let Some(world) = (if width > 0 && height > 0 { World::new(width as usize, height as usize) } else { None }) else { return 0; };
-    let handle = NEXT_HANDLE.fetch_add(1, Ordering::Relaxed);
-    if handle == 0 { return 0; }
-    match worlds().lock() {
-        Ok(mut map) => { map.insert(handle, world); handle as jlong }
-        Err(_) => 0,
-    }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_dev_thebox_RustEngine_nativeDestroyWorld(
-    _env: JNIEnv, _object: JObject, handle: jlong,
-) {
-    if let Some(id) = key(handle) {
-        if let Ok(mut map) = worlds().lock() { map.remove(&id); }
-    }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_dev_thebox_RustEngine_nativeSetCell(
-    _env: JNIEnv, _object: JObject, handle: jlong,
-    x: jint, y: jint, material_id: jint, temperature: f32,
-) -> jint {
-    if x < 0 || y < 0 || material_id < 0 || !temperature.is_finite() { return 0; }
-    let Some(id) = key(handle) else { return 0; };
-    let Ok(mut map) = worlds().lock() else { return 0; };
-    let Some(world) = map.get_mut(&id) else { return 0; };
-    let Some(i) = world.index(x as usize, y as usize) else { return 0; };
-    world.ids[i] = material_id;
-    world.temperatures[i] = temperature;
-    world.ages[i] = 0;
-    1
-}
-
-#[no_mangle]
-pub extern "system" fn Java_dev_thebox_RustEngine_nativeStep(
-    _env: JNIEnv, _object: JObject, handle: jlong,
-) -> jlong {
-    let Some(id) = key(handle) else { return -1; };
-    let Ok(mut map) = worlds().lock() else { return -1; };
-    let Some(world) = map.get_mut(&id) else { return -1; };
-    world.step();
-    world.tick as jlong
-}
-
-#[no_mangle]
-pub extern "system" fn Java_dev_thebox_RustEngine_nativeSnapshotIds(
-    mut env: JNIEnv, _object: JObject, handle: jlong,
-) -> RawIntArray {
-    let Some(id) = key(handle) else { return std::ptr::null_mut(); };
-    let Ok(map) = worlds().lock() else { return std::ptr::null_mut(); };
-    let Some(world) = map.get(&id) else { return std::ptr::null_mut(); };
-    let Ok(array) = env.new_int_array(world.ids.len() as jint) else { return std::ptr::null_mut(); };
-    if env.set_int_array_region(&array, 0, &world.ids).is_err() { return std::ptr::null_mut(); }
-    array.into_raw()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rejects_invalid_and_oversized_dimensions() {
-        assert!(World::new(0, 10).is_none());
-        assert!(World::new(4096, 4096).is_none());
-        assert_eq!(World::new(25, 50).unwrap().ids.len(), 1250);
-    }
-
-    #[test]
-    fn powder_falls_and_ages() {
-        let mut w = World::new(4, 4).unwrap();
-        w.ids[1] = 2;
-        w.step();
-        assert_eq!(w.ids[5], 2);
-        assert_eq!(w.ages[5], 1);
-    }
-
-    #[test]
-    fn liquid_can_displace_powder() {
-        let mut w = World::new(2, 3).unwrap();
-        w.ids[2] = 2;
-        w.ids[0] = 3;
-        w.step();
-        assert_eq!(w.ids[2], 3);
-        assert_eq!(w.ids[4], 2);
-    }
-
-    #[test]
-    fn invalid_handles_and_coordinates_are_rejected() {
-        assert!(key(0).is_none());
-        let w = World::new(3, 2).unwrap();
-        assert_eq!(w.index(2, 1), Some(5));
-        assert_eq!(w.index(3, 1), None);
-    }
+#[cfg(test)] mod tests{
+ use super::*;
+ #[test]fn dimensions_are_bounded(){assert!(World::new(0,4).is_none());assert!(World::new(1000,1000).is_none());assert_eq!(World::new(20,30).unwrap().ids.len(),600)}
+ #[test]fn powder_falls(){let mut w=World::new(5,5).unwrap();w.ids[2]=2;w.step();assert_eq!(w.ids[7],2)}
+ #[test]fn water_evaporates_and_steam_condenses(){let mut w=World::new(3,3).unwrap();w.ids[4]=3;w.temps[4]=105.0;w.step();assert_eq!(w.ids[4],4);w.temps[4]=50.0;w.step();assert_eq!(w.ids[4],3)}
+ #[test]fn renderer_produces_pixels(){let mut w=World::new(2,2).unwrap();w.ids[0]=3;w.render();assert_eq!(w.rgba[0],0xff238dff_u32 as i32);assert_eq!(w.rgba[1],0xff24282f_u32 as i32)}
+ #[test]fn liquid_mix_is_applied(){let mut w=World::new(2,2).unwrap();w.ids[0]=3;w.ids[1]=37;w.mixing_pass();assert_eq!(w.ids[0],37);assert_eq!(w.ids[1],37)}
 }
