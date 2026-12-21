@@ -24,8 +24,6 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,x86_64-linux-android
-      - name: Install Android NDK
-        uses: android-actions/setup-android@v3
       - name: Download Android NDK
         run: sdkmanager "ndk;27.2.12479018"
       - name: Install cargo-ndk
