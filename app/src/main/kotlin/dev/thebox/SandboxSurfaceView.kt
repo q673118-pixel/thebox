@@ -371,6 +371,7 @@ class SandboxSurfaceView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                nativePixels = null
                 drawing = true
                 lastX = event.x; lastY = event.y
                 paintAt(event.x, event.y)
@@ -409,6 +410,7 @@ class SandboxSurfaceView(
                     lastPinchCenterY = centerY
                     invalidate()
                 } else if (drawing) {
+                    nativePixels = null
                     val x = event.x; val y = event.y
                     val dx = x - lastX; val dy = y - lastY
                     val steps = max(1, (max(abs(dx), abs(dy)) / 5f).toInt())
