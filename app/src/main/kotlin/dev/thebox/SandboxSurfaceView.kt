@@ -9,6 +9,8 @@ import android.view.MotionEvent
 import android.view.View
 import dev.thebox.core.MaterialRegistry
 import dev.thebox.core.MaterialState
+import dev.thebox.core.MaterialPhase
+import dev.thebox.core.PlacementRules
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.max
@@ -27,16 +29,49 @@ class SandboxSurfaceView(
 ) : View(context) {
     private val bitmap = Bitmap.createBitmap(state.width, state.height, Bitmap.Config.ARGB_8888)
     private val pixels = IntArray(state.size)
+    // Reused snapshots let pixel shading and bitmap upload happen outside stateLock.
+    private val snapshotIds = IntArray(state.size)
+    private val snapshotTemperatures = FloatArray(state.size)
+    private val snapshotAges = IntArray(state.size)
     // Cached while the bitmap is rebuilt; particle rendering never rescans the grid.
     private val fireSourceIndices = IntArray(state.size)
     private var fireSourceCount = 0
+    private val uraniumParticleIndices = IntArray(state.size)
+    private var uraniumParticleCount = 0
+    private val uraniumGlowPaint = Paint().apply { isAntiAlias = true; style = Paint.Style.FILL }
     private val paint = Paint().apply { isFilterBitmap = false; isDither = false }
-    private val colorById = IntArray((registry.all().maxOfOrNull { it.id } ?: 0) + 1).also { colors ->
-        registry.all().forEach { if (it.id in colors.indices) colors[it.id] = it.color }
+    private val sparkPaint = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
+    private val sceneBorderPaint = Paint().apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * resources.displayMetrics.density
+        color = 0xFF11151B.toInt()
+        isAntiAlias = true
+    }
+    private val sceneBorderHighlightPaint = Paint().apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * resources.displayMetrics.density
+        color = 0xFF69727D.toInt()
+        isAntiAlias = true
+    }
+    private val colorById = IntArray((registry.all().maxOfOrNull { it.id } ?: 0) + 1)
+    private val phaseById = IntArray(colorById.size) { -1 }
+    init {
+        registry.all().forEach {
+            if (it.id in colorById.indices) {
+                colorById[it.id] = it.color
+                phaseById[it.id] = it.phase.ordinal
+            }
+        }
     }
     @Volatile private var animating = true
     private val destination = RectF()
     private var bitmapRevision = Long.MIN_VALUE
+    @Volatile private var nativePixels: IntArray? = null
+
+    fun setNativePixels(values: IntArray?) {
+        nativePixels = values?.takeIf { it.size == pixels.size }?.copyOf()
+        invalidate()
+    }
     private var materialId = 2
     private var brushRadius = 4
     private var tool = PaintTool.BRUSH
@@ -76,65 +111,157 @@ class SandboxSurfaceView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        canvas.drawColor(0xFF897875.toInt())
+        canvas.drawColor(0xFF24282F.toInt())
+        var revisionToRender = Long.MIN_VALUE
         synchronized(stateLock) {
             val currentRevision = stateRevision.get()
             if (bitmapRevision != currentRevision) {
-                val ids = state.materialIds
-                val temperatures = state.temperatures
-                val ages = state.ages
-                fireSourceCount = 0
-                for (i in ids.indices) {
-                    val id = ids[i]
-                    if (id == 6) fireSourceIndices[fireSourceCount++] = i
-                    if (id == 0) {
-                        pixels[i] = 0xFF897875.toInt()
-                        continue
+                System.arraycopy(state.materialIds, 0, snapshotIds, 0, state.size)
+                System.arraycopy(state.temperatures, 0, snapshotTemperatures, 0, state.size)
+                System.arraycopy(state.ages, 0, snapshotAges, 0, state.size)
+                revisionToRender = currentRevision
+            }
+        }
+        if (revisionToRender != Long.MIN_VALUE) {
+            fireSourceCount = 0
+            uraniumParticleCount = 0
+            val nativeFrame = nativePixels
+            if (nativeFrame != null && nativeFrame.size == pixels.size) {
+                System.arraycopy(nativeFrame, 0, pixels, 0, pixels.size)
+            } else {
+            for (i in snapshotIds.indices) {
+                val id = snapshotIds[i]
+                if (id == 6) fireSourceIndices[fireSourceCount++] = i
+                if (id == 186) uraniumParticleIndices[uraniumParticleCount++] = i
+                if (id == 0) {
+                    pixels[i] = 0xFF24282F.toInt()
+                    continue
+                }
+                val base = if (id in colorById.indices && colorById[id] != 0)
+                    colorById[id] else 0xFFFFFFFF.toInt()
+                val x = i % state.width
+                val y = i / state.width
+                // Stable, low-contrast material texture. Avoid per-cell white noise:
+                // neighboring cells share broad bands and facets, so objects read as
+                // coherent surfaces instead of random colored pixels.
+                val grain = ((x * 17 + y * 31 + id * 13) xor ((x * y) shl 1)) and 31
+                val broad = ((x / 3 * 7 + y / 3 * 11 + id * 5) and 15)
+                val fine = ((x * 3 + y * 5 + id) and 7)
+                val temp = snapshotTemperatures[i]
+                val textured = when {
+                    id == 121 -> when {
+                        snapshotAges[i] >= 270 -> 0xFFFFF8DF.toInt()
+                        snapshotAges[i] >= 220 -> 0xFFFFE9A3.toInt()
+                        snapshotAges[i] >= 150 -> 0xFFFFD35B.toInt()
+                        else -> shade(base, 0.92f + fine * 0.012f)
                     }
-                    val base = if (id in colorById.indices && colorById[id] != 0)
-                        colorById[id] else 0xFFFFFFFF.toInt()
-                    val x = i % state.width
-                    val y = i / state.width
-                    val grain = ((x * 17 + y * 31 + id * 13) xor ((x * y) shl 1)) and 15
-                    val frame = currentRevision.toInt()
-                    pixels[i] = when (id) {
-                        6 -> {
-                            val flicker = (grain * 3 + ages[i] * 5 + frame * 7 + x * 11) and 31
-                            when {
-                                flicker < 3 -> 0xFFFFF9C4.toInt()
-                                flicker < 8 -> 0xFFFFD45B.toInt()
-                                flicker < 16 -> 0xFFFF982D.toInt()
-                                flicker < 25 -> 0xFFEF5425.toInt()
-                                else -> 0xFFB92F1D.toInt()
-                            }
+                    id == 179 -> {
+                        val glow = (snapshotAges[i] / 12 + grain) and 7
+                        when {
+                            snapshotAges[i] >= 70 -> 0xFFFFF2D0.toInt()
+                            glow < 2 -> 0xFFFFF0A0.toInt()
+                            glow < 5 -> 0xFFFFC84A.toInt()
+                            else -> 0xFFE98927.toInt()
                         }
-                        4, 88, 170, 168 -> {
-                            val cloud = 0.68f + ((grain * 5 + x * 3 + y * 7 + frame / 3) and 15) * 0.035f
-                            shade(base, cloud.coerceIn(0.62f, 1.12f))
+                    }
+                    id == 180 -> shade(base, 0.9f + fine * 0.01f)
+                    id == 178 && snapshotAges[i] > 0 -> {
+                        val flowPulse = ((x + y) and 3)
+                        shade(blend(base, 0xFF55C9F0.toInt(), 0.62f),
+                            if (flowPulse == 0) 1.12f else 0.96f)
+                    }
+                    id == 181 -> {
+                        val edge = (x + y) and 3
+                        shade(base, if (edge == 0) 1.18f else 0.94f + fine * 0.008f)
+                    }
+                    id == 182 -> {
+                        val pulse = (snapshotAges[i] + x + y) and 7
+                        shade(blend(base, 0xFFFFC078.toInt(), 0.42f),
+                            if (pulse < 3) 1.18f else 0.94f)
+                    }
+                    id == 183 -> {
+                        val charged = snapshotAges[i].coerceIn(0, 24) / 24f
+                        blend(base, 0xFF65D9F2.toInt(), 0.18f + charged * 0.58f)
+                    }
+                    id == 184 -> {
+                        val output = snapshotAges[i].coerceIn(0, 40) / 40f
+                        blend(base, 0xFF8DFFB6.toInt(), 0.18f + output * 0.62f)
+                    }
+                    id == 185 -> shade(blend(base, 0xFF72CBEF.toInt(), 0.38f),
+                        if (((x + y) and 3) == 0) 1.12f else 0.96f)
+                    id == 186 -> {
+                        val particleAge = ((snapshotAges[i] and Int.MAX_VALUE) ushr 3).coerceIn(0, 100)
+                        val fade = 1f - particleAge / 100f
+                        val hot = if (particleAge < 5) 0xFFFFF4C2.toInt()
+                            else 0xFFFF9A32.toInt()
+                        blend(base, hot, (0.28f + fade * 0.72f).coerceIn(0f, 1f))
+                    }
+                    id == 6 -> {
+                        val flicker = (grain * 3 + snapshotAges[i] * 5 + x * 11) and 31
+                        when {
+                            flicker < 3 -> 0xFFFFF9C4.toInt()
+                            flicker < 8 -> 0xFFFFD45B.toInt()
+                            flicker < 16 -> 0xFFFF982D.toInt()
+                            flicker < 25 -> 0xFFEF5425.toInt()
+                            else -> 0xFFB92F1D.toInt()
                         }
-                        3, 39, 48, 164, 31, 126, 127, 128, 165, 166 -> {
-                            val wave = ((x * 5 + y * 3 + frame / 2 + grain) and 15)
-                            val ripple = if (wave < 2) 1.22f else if (wave < 6) 1.08f else 0.91f
-                            shade(base, ripple)
-                        }
-                        else -> {
-                            val pattern = (grain * 7 + x * 13 + y * 17 + id * 3) and 31
-                            val textured = shade(base, 0.76f + pattern * 0.015f)
-                            val temp = temperatures[i]
-                            when {
-                                temp > 90f -> blend(textured, 0xFFFF642E.toInt(),
-                                    ((temp - 90f) / 900f).coerceIn(0f, 0.42f))
-                                temp < 0f -> blend(textured, 0xFF75BFFF.toInt(),
-                                    (-temp / 180f).coerceIn(0f, 0.28f))
-                                else -> textured
-                            }
-                        }
+                    }
+                    id == 3 || phaseById.getOrElse(id) { -1 } == MaterialPhase.LIQUID.ordinal -> {
+                        val ripple = (x / 4 + y / 2 + broad) and 7
+                        shade(base, when (ripple) {
+                            0 -> 1.13f
+                            1, 2 -> 1.04f
+                            3, 4, 5 -> 0.96f
+                            else -> 0.88f
+                        })
+                    }
+                    id == 4 || id == 88 || id == 170 || id == 168 -> {
+                        val glint = (x * 5 + y * 3 + broad) and 15
+                        shade(base, if (glint < 2) 1.28f else if (glint < 6) 1.10f else 0.94f)
+                    }
+                    id == 5 || id == 83 || id == 161 -> {
+                        val grainLine = (y + (x / 4) + id) and 7
+                        shade(base, if (grainLine == 0) 0.76f else 0.91f + fine * 0.012f)
+                    }
+                    id in 57..60 || id in 79..81 || id in 144..149 || id in 171..174 -> {
+                        val brushed = (y + broad / 3) and 7
+                        shade(base, if (brushed == 0) 1.12f else 0.91f + fine * 0.012f)
+                    }
+                    id == 1 || id in 61..70 || id in 86..87 || id == 176 -> {
+                        val facet = (x / 2 * 3 + y / 2 * 5 + id) and 7
+                        shade(base, when (facet) {
+                            0 -> 1.12f
+                            1, 2 -> 1.02f
+                            3, 4, 5 -> 0.91f
+                            else -> 0.82f
+                        })
+                    }
+                    id == 55 || id == 56 || id == 177 -> {
+                        val highlight = ((x * 7 + y * 11 + broad) and 15) < 3
+                        shade(base, if (highlight) 1.22f else 0.92f + fine * 0.012f)
+                    }
+                    phaseById.getOrElse(id) { -1 } == MaterialPhase.POWDER.ordinal -> {
+                        shade(base, 0.91f + ((grain + broad) and 7) * 0.014f)
+                    }
+                    phaseById.getOrElse(id) { -1 } == MaterialPhase.GAS.ordinal -> {
+                        shade(base, 0.94f + ((broad + fine) and 7) * 0.012f)
+                    }
+                    else -> {
+                        val facet = (x / 3 * 5 + y / 3 * 7 + id) and 7
+                        shade(base, 0.88f + facet * 0.025f)
                     }
                 }
-                // A single bulk upload keeps rendering inexpensive on low-memory phones.
-                bitmap.setPixels(pixels, 0, state.width, 0, 0, state.width, state.height)
-                bitmapRevision = currentRevision
+                pixels[i] = when {
+                    temp > 90f -> blend(textured, 0xFFFF642E.toInt(),
+                        ((temp - 90f) / 900f).coerceIn(0f, 0.42f))
+                    temp < 0f -> blend(textured, 0xFF75BFFF.toInt(),
+                        (-temp / 180f).coerceIn(0f, 0.28f))
+                    else -> textured
+                }
             }
+            }
+            bitmap.setPixels(pixels, 0, state.width, 0, 0, state.width, state.height)
+            bitmapRevision = revisionToRender
         }
         val fit = min(width.toFloat() / state.width, height.toFloat() / state.height)
         val drawW = state.width * fit * scale
@@ -146,9 +273,37 @@ class SandboxSurfaceView(
         clampPan(drawW, drawH)
         destination.set(offsetX, offsetY, offsetX + drawW, offsetY + drawH)
         canvas.drawBitmap(bitmap, null, destination, paint)
+        // Oversized glow makes each energy pixel read as a bright moving spark,
+        // rather than a single ordinary grid cell.
+        if (uraniumParticleCount > 0) {
+            val cellW = destination.width() / state.width
+            val cellH = destination.height() / state.height
+            val radius = min(cellW, cellH)
+            for (p in 0 until uraniumParticleCount) {
+                val index = uraniumParticleIndices[p]
+                val age = ((snapshotAges[index] and Int.MAX_VALUE) ushr 3).coerceIn(0, 100)
+                val fade = 1f - age / 100f
+                val cx = destination.left + (index % state.width + 0.5f) * cellW
+                val cy = destination.top + (index / state.width + 0.5f) * cellH
+                val hot = blend(0xFFFF8A20.toInt(), 0xFFFFF4C2.toInt(),
+                    (0.18f + fade * 0.68f).coerceIn(0f, 1f))
+                // Soft outer halo plus an oversized bright core make the pixel
+                // cloud readable at phone scale without adding simulation cells.
+                uraniumGlowPaint.color = hot
+                uraniumGlowPaint.alpha = (34 + fade * 92f).toInt().coerceIn(0, 255)
+                canvas.drawCircle(cx, cy, radius * 2.15f, uraniumGlowPaint)
+                uraniumGlowPaint.alpha = (125 + fade * 130f).toInt().coerceIn(0, 255)
+                canvas.drawCircle(cx, cy, radius * 1.18f, uraniumGlowPaint)
+            }
+        }
+        // Explicit world bounds: everything outside the scene remains graphite.
+        canvas.drawRect(destination, sceneBorderPaint)
+        val inset = sceneBorderPaint.strokeWidth * 0.5f + sceneBorderHighlightPaint.strokeWidth * 0.5f
+        val innerBorder = RectF(destination).apply { inset(inset, inset) }
+        canvas.drawRect(innerBorder, sceneBorderHighlightPaint)
         if (animating) {
             drawFireParticles(canvas)
-            postInvalidateDelayed(33)
+            postInvalidateDelayed(50)
         }
     }
 
@@ -177,7 +332,6 @@ class SandboxSurfaceView(
         val cellWidth = destination.width() / state.width
         val cellHeight = destination.height() / state.height
         val radius = (min(cellWidth, cellHeight) * 0.22f).coerceAtLeast(0.7f)
-        val sparkPaint = Paint().apply { isAntiAlias = false; style = Paint.Style.FILL }
         for (i in particleLife.indices) {
             if (particleLife[i] <= 0) continue
             particleX[i] += particleVX[i]
@@ -217,6 +371,7 @@ class SandboxSurfaceView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                nativePixels = null
                 drawing = true
                 lastX = event.x; lastY = event.y
                 paintAt(event.x, event.y)
@@ -255,6 +410,7 @@ class SandboxSurfaceView(
                     lastPinchCenterY = centerY
                     invalidate()
                 } else if (drawing) {
+                    nativePixels = null
                     val x = event.x; val y = event.y
                     val dx = x - lastX; val dy = y - lastY
                     val steps = max(1, (max(abs(dx), abs(dy)) / 5f).toInt())
@@ -308,7 +464,14 @@ class SandboxSurfaceView(
             for (dy in 0 until brushRadius) for (dx in 0 until brushRadius) {
                 val cx = startX + dx
                 val cy = startY + dy
-                if (cx in 0 until state.width && cy in 0 until state.height) state.set(cx, cy, id)
+                if (cx in 0 until state.width && cy in 0 until state.height) {
+                    val index = cy * state.width + cx
+                    val existingId = state.materialIds[index]
+                    if (tool == PaintTool.ERASER ||
+                        PlacementRules.canPlace(id, existingId, registry)) {
+                        state.set(cx, cy, id)
+                    }
+                }
             }
             stateRevision.incrementAndGet()
         }

@@ -68,6 +68,7 @@ object FsboxCodec {
                 }
                 require(data.read() == -1) { "Unexpected payload data" }
             }
+            state.rebuildActiveChunks()
             return state
         }
     }

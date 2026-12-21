@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.key
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
@@ -33,33 +34,52 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 
+private const val MAX_SCENE_CELLS = 500_000
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SandboxScreen(restoreAutosave: Boolean = true) {
     val context = LocalContext.current
-    val width = 144
-    val height = 224
-    val state = remember {
-        if (restoreAutosave) runCatching { FsboxCodec.decode(File(context.filesDir, "autosave.fsbox").readBytes(), 50_000) }
-            .getOrElse { MaterialState(width, height, 50_000) }
-        else MaterialState(width, height, 50_000)
+    var state by remember {
+        mutableStateOf(
+            if (restoreAutosave) runCatching {
+                FsboxCodec.decode(File(context.filesDir, "autosave.fsbox").readBytes(), MAX_SCENE_CELLS)
+            }.getOrElse { MaterialState(144, 224, MAX_SCENE_CELLS) }
+            else MaterialState(144, 224, MAX_SCENE_CELLS)
+        )
     }
     val lock = remember { Any() }
     val revision = remember { AtomicLong(0L) }
+    val surfaceViewRef = remember { mutableStateOf<SandboxSurfaceView?>(null) }
+    val rustHandle = remember(state) {
+        val handle = RustEngine.nativeCreateWorld(state.width, state.height)
+        check(handle != 0L) { "Не удалось создать Rust world" }
+        check(RustEngine.nativeReplaceState(handle, state.materialIds, state.temperatures, state.ages) == 1) {
+            RustEngine.nativeDestroyWorld(handle)
+            "Не удалось передать сцену в Rust"
+        }
+        handle
+    }
+    DisposableEffect(rustHandle) {
+        onDispose {
+            surfaceViewRef.value?.setNativePixels(null)
+            RustEngine.nativeDestroyWorld(rustHandle)
+        }
+    }
     val registry = remember { MaterialRegistry.DEFAULT }
-    val physics = remember { PhysicsEngine(registry) }
-    val thermal = remember { ThermalEngine(registry) }
-    val reactions = remember { ReactionEngine(registry) }
-    val mixing = remember { MaterialMixingEngine(registry) }
     var selected by remember { mutableIntStateOf(2) }
     var playing by remember { mutableStateOf(true) }
     var brush by remember { mutableIntStateOf(4) }
     var speed by remember { mutableIntStateOf(1) }
+    var timeScale by remember { mutableFloatStateOf(1f) }
     var tool by remember { mutableStateOf(PaintTool.BRUSH) }
     var showMaterials by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showSaveProject by remember { mutableStateOf(false) }
     var showProjects by remember { mutableStateOf(false) }
+    var showCanvasSettings by remember { mutableStateOf(false) }
+    var canvasWidthInput by remember { mutableStateOf(state.width.toString()) }
+    var canvasHeightInput by remember { mutableStateOf(state.height.toString()) }
     var projectName by remember { mutableStateOf("Моя сцена") }
     val projectFiles = remember { mutableStateListOf<File>() }
     val scope = rememberCoroutineScope()
@@ -73,7 +93,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     val selectedMaterial = registry[selected] ?: registry.require(2)
 
     fun loadIntoCurrent(loaded: MaterialState) {
-        state.copyFromCentered(loaded)
+        state = loaded
         playing = false
         revision.incrementAndGet()
     }
@@ -87,13 +107,21 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
         }.onFailure { Toast.makeText(context, "Ошибка экспорта: ${it.message}", Toast.LENGTH_LONG).show() }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) runCatching {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: error("Не удалось прочитать файл")
-            val loaded = FsboxCodec.decode(bytes, 50_000)
-            loadIntoCurrent(loaded)
-            Toast.makeText(context, "Сцена импортирована", Toast.LENGTH_SHORT).show()
-        }.onFailure { Toast.makeText(context, "Ошибка импорта: ${it.message}", Toast.LENGTH_LONG).show() }
+        if (uri != null) scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error("Не удалось прочитать файл")
+                    FsboxCodec.decode(bytes, MAX_SCENE_CELLS)
+                }
+            }.onSuccess { loaded ->
+                loadIntoCurrent(loaded)
+                Toast.makeText(context, "Сцена импортирована: ${loaded.width}×${loaded.height}",
+                    Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(context, "Ошибка импорта: ${it.message}", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     val visibleMaterials = remember(allMaterials, search, phaseFilter, specialFilter) {
@@ -101,6 +129,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
             val specialMatch = when (specialFilter) {
                 "Химия" -> it.id in 125..140 || it.id == 151 || it.id == 155
                 "Радиоактивные" -> it.id in 121..124
+                "Промышленные" -> it.id in 171..178 || it.id == 181
                 else -> true
             }
             specialMatch && (phaseFilter == null || it.phase == phaseFilter) &&
@@ -121,7 +150,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
     }
 
 
-    LaunchedEffect(foreground) {
+    LaunchedEffect(foreground, state) {
         suspend fun persistScene() {
             withContext(Dispatchers.IO) {
                 val bytes = synchronized(lock) { FsboxCodec.encode(state) }
@@ -138,40 +167,59 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
         }
     }
 
-    LaunchedEffect(playing, speed, foreground) {
+    LaunchedEffect(playing, speed, timeScale, foreground, state) {
         var nextTick = System.nanoTime()
         var simulationStep = 0
         while (playing && foreground) {
             val now = System.nanoTime()
             if (now >= nextTick) {
-                withContext(Dispatchers.Default) {
+                val stateChanged = withContext(Dispatchers.Default) {
                     synchronized(lock) {
+                        val versionBefore = state.mutationVersion
+                        check(RustEngine.nativeReplaceState(
+                            rustHandle, state.materialIds, state.temperatures, state.ages
+                        ) == 1) { "Rust world rejected state snapshot" }
                         repeat(speed) {
-                            physics.step(state)
-                            if (simulationStep % 3 == 0) mixing.step(state)
-                            if (simulationStep % 4 == 0) thermal.step(state)
-                            reactions.step(state)
+                            check(RustEngine.nativeStep(rustHandle) >= 0L) { "Rust simulation step failed" }
                             simulationStep++
                         }
+                        val ids = checkNotNull(RustEngine.nativeSnapshotIds(rustHandle))
+                        val temperatures = checkNotNull(RustEngine.nativeSnapshotTemperatures(rustHandle))
+                        val ages = checkNotNull(RustEngine.nativeSnapshotAges(rustHandle))
+                        System.arraycopy(ids, 0, state.materialIds, 0, state.size)
+                        System.arraycopy(temperatures, 0, state.temperatures, 0, state.size)
+                        System.arraycopy(ages, 0, state.ages, 0, state.size)
+                        state.markDirty()
+                        val rgba = RustEngine.nativeSnapshotRgba(rustHandle)
+                        if (rgba != null) surfaceViewRef.value?.setNativePixels(rgba)
+                        state.mutationVersion != versionBefore
                     }
                 }
-                revision.incrementAndGet()
-                nextTick += 50_000_000L
-                if (now - nextTick > 200_000_000L) nextTick = now
+                if (stateChanged) revision.incrementAndGet()
+                nextTick += (50_000_000.0 / timeScale.toDouble()).toLong().coerceAtLeast(1L)
+                val afterStep = System.nanoTime()
+                if (afterStep - nextTick > 200_000_000L) nextTick = afterStep
+            } else {
+                // Sleep until the next 20 Hz simulation tick instead of waking
+                // the coroutine 250 times per second to poll a deadline.
+                val waitMillis = ((nextTick - now) / 1_000_000L).coerceIn(1L, 50L)
+                delay(waitMillis)
             }
-            delay(4)
         }
     }
 
     Column(Modifier.fillMaxSize().background(Color.Black)) {
+        key(state) {
         AndroidView(
             factory = { viewContext -> SandboxSurfaceView(viewContext, state, registry, lock, revision).apply {
+                surfaceViewRef.value = this
                 setBrush(selected, brush, tool)
                 setAnimating(playing && foreground)
             } },
-            update = { it.setBrush(selected, brush, tool); it.setAnimating(playing && foreground) },
+            update = { surfaceViewRef.value = it; it.setBrush(selected, brush, tool); it.setAnimating(playing && foreground) },
             modifier = Modifier.weight(1f).fillMaxWidth()
         )
+        }
 
         // Material dock: phase filters keep the full catalog reachable without
         // forcing the user to swipe through unrelated materials.
@@ -224,7 +272,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
             SandboxToolTile("Пуск", if (playing) "Ⅱ" else "▶", false, Modifier.weight(1f), tileTint = Color(0xFF858585)) { playing = !playing }
             SandboxToolTile("Шаг", "›", false, Modifier.weight(1f), tileTint = Color(0xFF858585)) {
                 playing = false
-                synchronized(lock) { physics.step(state); mixing.step(state); thermal.step(state); reactions.step(state) }
+                synchronized(lock) { physics.step(state); mixing.step(state); thermal.step(state); cooling.step(state); reactions.step(state) }
                 revision.incrementAndGet()
             }
             SandboxToolTile("Кисть", "✎", tool == PaintTool.BRUSH, Modifier.weight(1f), tileTint = Color(0xFFB9C7CD)) { tool = PaintTool.BRUSH }
@@ -235,13 +283,19 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
             Box(Modifier.weight(1f)) {
                 SandboxToolTile("Меню", "⚙", false, Modifier.fillMaxWidth(), tileTint = Color(0xFF858585)) { showMenu = true }
                 DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                    DropdownMenuItem(text = { Text("Размер холста / настройки") }, onClick = {
+                        showMenu = false
+                        canvasWidthInput = state.width.toString()
+                        canvasHeightInput = state.height.toString()
+                        showCanvasSettings = true
+                    })
                     DropdownMenuItem(text = { Text("Новая сцена") }, onClick = {
                         showMenu = false; playing = false
                         synchronized(lock) { state.clear() }; revision.incrementAndGet()
                     })
                     DropdownMenuItem(text = { Text("Один шаг") }, onClick = {
                         showMenu = false; playing = false
-                        synchronized(lock) { physics.step(state); mixing.step(state); thermal.step(state); reactions.step(state) }
+                        synchronized(lock) { physics.step(state); mixing.step(state); thermal.step(state); cooling.step(state); reactions.step(state) }
                         revision.incrementAndGet()
                     })
                     DropdownMenuItem(text = { Text("Все материалы и поиск") }, onClick = { showMenu = false; showMaterials = true })
@@ -256,6 +310,67 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
         }
     }
 
+
+    if (showCanvasSettings) {
+        AlertDialog(
+            onDismissRequest = { showCanvasSettings = false },
+            title = { Text("Настройки сцены") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Задайте ширину и высоту в клетках. Будет создан новый пустой холст.",
+                        style = MaterialTheme.typography.bodyMedium)
+                    OutlinedTextField(
+                        value = canvasWidthInput,
+                        onValueChange = { canvasWidthInput = it.filter(Char::isDigit).take(5) },
+                        label = { Text("Ширина") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = canvasHeightInput,
+                        onValueChange = { canvasHeightInput = it.filter(Char::isDigit).take(5) },
+                        label = { Text("Высота") },
+                        singleLine = true
+                    )
+                    Text("Скорость времени: ${"%.2f".format(java.util.Locale.US, timeScale)}×",
+                        style = MaterialTheme.typography.titleSmall)
+                    Slider(
+                        value = timeScale,
+                        onValueChange = { timeScale = it },
+                        valueRange = 0.25f..4f,
+                        steps = 14
+                    )
+                    Text("0,25× — медленно · 1× — обычно · 4× — быстро",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
+                    Text("Лимит: $MAX_SCENE_CELLS клеток суммарно.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val newWidth = canvasWidthInput.toIntOrNull()
+                    val newHeight = canvasHeightInput.toIntOrNull()
+                    val valid = newWidth != null && newHeight != null &&
+                        newWidth in 1..4096 && newHeight in 1..4096 &&
+                        newWidth.toLong() * newHeight.toLong() <= MAX_SCENE_CELLS
+                    if (!valid) {
+                        Toast.makeText(context,
+                            "Недопустимый размер. Максимум $MAX_SCENE_CELLS клеток.",
+                            Toast.LENGTH_LONG).show()
+                    } else {
+                        playing = false
+                        state = MaterialState(newWidth!!, newHeight!!, MAX_SCENE_CELLS)
+                        revision.incrementAndGet()
+                        showCanvasSettings = false
+                    }
+                }) { Text("Создать холст") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCanvasSettings = false }) { Text("Отмена") }
+            }
+        )
+    }
 
     if (showSaveProject) {
         AlertDialog(
@@ -339,6 +454,7 @@ fun SandboxScreen(restoreAutosave: Boolean = true) {
                     FilterChip(selected = specialFilter == null && phaseFilter == null, onClick = { specialFilter = null; phaseFilter = null }, label = { Text("Все") })
                     FilterChip(selected = specialFilter == "Химия", onClick = { specialFilter = if (specialFilter == "Химия") null else "Химия"; phaseFilter = null }, label = { Text("Химия") })
                     FilterChip(selected = specialFilter == "Радиоактивные", onClick = { specialFilter = if (specialFilter == "Радиоактивные") null else "Радиоактивные"; phaseFilter = null }, label = { Text("Радиоактивные") })
+                    FilterChip(selected = specialFilter == "Промышленные", onClick = { specialFilter = if (specialFilter == "Промышленные") null else "Промышленные"; phaseFilter = null }, label = { Text("Промышленные") })
                     FilterChip(selected = phaseFilter == MaterialPhase.POWDER, onClick = { phaseFilter = MaterialPhase.POWDER }, label = { Text("Порошки") })
                     FilterChip(selected = phaseFilter == MaterialPhase.LIQUID, onClick = { phaseFilter = MaterialPhase.LIQUID }, label = { Text("Жидкости") })
                     FilterChip(selected = phaseFilter == MaterialPhase.SOLID, onClick = { phaseFilter = MaterialPhase.SOLID }, label = { Text("Твёрдые") })
